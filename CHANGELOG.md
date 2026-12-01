@@ -1,5 +1,13 @@
 # @fungi.computer/shed
 
+## 0.11.31
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/maosaico@0.1.4
+  - @fungi.computer/caps@0.14.4
+
 ## 0.11.30
 
 ### Patch Changes
