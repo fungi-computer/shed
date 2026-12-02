@@ -1,5 +1,16 @@
 # @fungi.computer/shed
 
+## 0.11.36
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.32.0
+  - @fungi.computer/whistle@0.4.0
+  - @fungi.computer/braid@0.6.35
+  - @fungi.computer/computer-contract@0.6.22
+
 ## 0.11.35
 
 ### Patch Changes
