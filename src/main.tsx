@@ -1,6 +1,6 @@
 import { reportCatchFailure } from "./failure.js";
 import { createElement } from "react";
-import { mountApp } from "@fungi.computer/agar/react";
+import { mountApp } from "@fungi.computer/agar-browser/react";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import "@fungi.computer/caps/fonts.css";
 import "./shed.css";
