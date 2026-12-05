@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/shed",
-  "version": "0.11.37",
+  "version": "0.11.38",
   "scripts": {
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p backend/tsconfig.json --noEmit",
@@ -9,7 +9,7 @@
   "dependencies": {
     "@fungi.computer/cairn": "0.1.1",
     "@fungi.computer/agar": "0.33.0",
-    "@fungi.computer/caps": "0.15.1",
+    "@fungi.computer/caps": "0.15.2",
     "@fungi.computer/maosaico": "0.2.0",
     "@fungi.computer/sigils": "0.3.2",
     "@fungi.computer/stipe": "0.1.1",
