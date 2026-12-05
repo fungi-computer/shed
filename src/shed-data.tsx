@@ -1,4 +1,5 @@
 import type {
+  ComputerInstrumentSnapshot,
   ComputerProcess,
   ComputerProcessLogs,
   ComputerRefusal,
@@ -12,16 +13,26 @@ import type {
 } from "./shed-ports.js";
 import type { ProcessAction } from "./shed-processes.js";
 
-export type ShedProcessCommand = { command: string; port?: number };
+export type ShedProcessCommand = {
+  command: string;
+  cwd?: string;
+  port?: number;
+};
 
 export type ShedData = {
+  /** The selected Computer's instrument, where the host reports one. */
+  computer?: {
+    snapshot: ComputerInstrumentSnapshot | null;
+    start: { run: () => void; pending: boolean } | null;
+    setInternet: ((enabled: boolean) => void) | null;
+  };
   ports: {
     items: ComputerPorts["ports"] | null;
     status: ComputerPortsStatus;
     actions?: ReadonlyMap<number, PortAction>;
     refresh?: () => void | Promise<void>;
     expose?: (port: number) => PortChangeResult | Promise<PortChangeResult>;
-    unexpose?: (port: number) => void | Promise<void>;
+    unexpose?: (port: number) => PortChangeResult | Promise<PortChangeResult>;
   };
   processes: {
     items: readonly ComputerProcess[] | null;
@@ -32,6 +43,8 @@ export type ShedData = {
     fix?: () => void | Promise<void>;
     actions?: ReadonlyMap<string, ProcessAction>;
     refresh?: () => void | Promise<void>;
+    /** Read the inventory again and say whether every command's state is known. */
+    check?: () => Promise<"confirmed" | "unknown" | "failed">;
     stop?: (id: string) => void | Promise<void>;
     start?: (input: ShedProcessCommand) => boolean | Promise<boolean>;
     unavailableReason?: string | undefined;
@@ -48,7 +61,7 @@ export type ShedData = {
   };
 };
 
-/** The workspace owns Query; layout and trays consume its Computer readouts. */
+/** The workspace owns Query; the Computer page consumes its readouts. */
 export const ShedDataContext = createContext<ShedData | null>(null);
 
 export function useShedData(): ShedData {

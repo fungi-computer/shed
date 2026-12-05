@@ -1,47 +1,39 @@
-import { Toaster } from "@fungi.computer/caps/components/toaster";
+import { quote } from "shell-quote";
+import { toast, Toaster } from "@fungi.computer/caps/components/toaster";
 import { reportCatchFailure } from "./failure.js";
 import {
   registerCatalog,
   type AppContext,
   type AppRoot,
 } from "@fungi.computer/agar";
-import { useStore, useWindowStatus } from "@fungi.computer/agar/react";
-import { useComputerAccessTray } from "./computer-instrument.js";
+import { useStore } from "@fungi.computer/agar/react";
 import type { WhistleCommand } from "@fungi.computer/whistle";
 import {
+  computerList,
   computerTerminal,
   computerProcessSchema,
   describeComputerRefusal,
+  type ComputerInstrumentSnapshot,
 } from "@fungi.computer/agar/computer";
 import { Option, Schema } from "effect";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { Button } from "@fungi.computer/caps/components/button";
-import { ResizeHandle } from "@fungi.computer/caps/components/resize-handle";
-import {
-  MaosaicoRoot,
-  useMaosaicoItem,
-  useMaosaicoLayout,
-} from "@fungi.computer/maosaico";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import { ShedProcessPanel } from "./shed-process-panel.js";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useShedProcesses } from "./shed-processes.js";
 import { useShedPorts } from "./shed-ports.js";
 import { ShedDataContext, useShedData } from "./shed-data.js";
 import type { TerminalState } from "./terminal-panel.js";
 import { ShellPanel } from "./light-shell/shell-panel.js";
 import { Sigil } from "@fungi.computer/sigils";
-import {
-  PortPreview,
-  ShedTrays,
-  type ShedPreviewPort,
-  type ShedTraysProps,
-} from "./shed-trays.js";
+import { CommandRunner } from "./computers/command-runner.js";
+import { ComputerPage } from "./computers/computer-page.js";
+import { FilesTab } from "./computers/files-tab.js";
+import { PortsTab } from "./computers/ports-tab.js";
+import { ProcessesTab } from "./computers/processes-tab.js";
+import { RuntimeNote } from "./computers/runtime-notes.js";
+import { formatDuration } from "./computers/computer-model.js";
+import { PreviewPane, type PreviewPort } from "./computers/preview-pane.js";
+import { useComputerInstrument } from "./computers/use-computer-instrument.js";
 
 const readProcessId = Schema.decodeUnknownOption(
   computerProcessSchema.fields.id,
@@ -54,28 +46,82 @@ export type ShedAppConnection = Pick<
 
 export type ConnectedApp = ShedAppConnection & Pick<AppRoot, "identity">;
 
+type PaletteActions = Readonly<{
+  refreshPorts: () => Promise<void>;
+  refreshProcesses: () => Promise<void>;
+}>;
+
+/** Starts a palette refresh; its toast, not the palette, reports the result. */
+function startRefresh(
+  action: (() => Promise<void>) | undefined,
+  failure: string,
+): Promise<void> {
+  if (!action)
+    toast.info("Shed is still opening. Try again in a moment.", {
+      id: failure,
+    });
+  else
+    void action().catch((cause: unknown) => {
+      reportCatchFailure(failure, cause);
+    });
+  return Promise.resolve();
+}
+
 export function ShedApp({ app }: { app: ConnectedApp | null }) {
   const appContext = useStore(app?.context) ?? null;
+  // The palette's commands live as long as the App, not the workspace: the
+  // workspace remounts when the Computer arrives, and a command registered
+  // there could vanish mid-run on a cold launch from the palette.
+  const palette = useRef<PaletteActions | null>(null);
+  useEffect(() => {
+    if (!app) return;
+    return registerCatalog(
+      app.commands,
+      shedCommands(
+        () =>
+          startRefresh(palette.current?.refreshPorts, "Couldn't refresh ports"),
+        () =>
+          startRefresh(
+            palette.current?.refreshProcesses,
+            "Couldn't refresh processes",
+          ),
+      ),
+    );
+  }, [app]);
   return (
     <>
-      <Toaster />
+      {/* Toasts rise from the bottom so they never cover the Run button. */}
+      <Toaster position="bottom-right" swipeDirections={["right", "bottom"]} />
       <ShedWorkspace
         key={JSON.stringify([app?.identity.surfaceId, appContext?.computerId])}
         app={app}
         appContext={appContext}
+        palette={palette}
       />
     </>
   );
 }
 
+function requestComputerAccess(app: ShedAppConnection) {
+  void app.ui
+    .requestAppPermissions({ computers: ["computer.execute"] })
+    .catch((cause: unknown) => {
+      reportCatchFailure("Could not open App permissions", cause);
+      return undefined;
+    });
+}
+
 function ShedWorkspace({
   app,
   appContext,
+  palette,
 }: {
   app: ConnectedApp | null;
   appContext: AppContext | null;
+  palette: { current: PaletteActions | null };
 }) {
   const computerId = appContext?.computerId ?? null;
+  const visible = appContext?.visibility === "visible";
   const {
     query: portQuery,
     ports,
@@ -83,7 +129,7 @@ function ShedWorkspace({
     actions: portActions,
     enabled: canListPorts,
     change: changePort,
-  } = useShedPorts(app, appContext?.visibility === "visible");
+  } = useShedPorts(app, visible);
   const refreshPorts = useCallback(async () => {
     await portQuery.refetch();
   }, [portQuery.refetch]);
@@ -94,35 +140,76 @@ function ShedWorkspace({
     output: processOutput,
     actions: processActions,
     enabled: canListProcesses,
-  } = useShedProcesses(app, appContext?.visibility === "visible");
+  } = useShedProcesses(app, visible);
   const refreshProcesses = useCallback(async () => {
     await processQuery.refetch();
   }, [processQuery.refetch]);
-  const commandActions = useRef({ refreshPorts, refreshProcesses });
-  commandActions.current = { refreshPorts, refreshProcesses };
+  const computer = useComputerInstrument(app, visible);
+  // The palette has no view of its own, so each refresh answers with a toast
+  // that says what it found, never a bare success, and never throws back at
+  // the host. A palette run can arrive before Shed has its Computer.
+  const opening = computerId === null;
+  const checkProcesses = async (): Promise<
+    "confirmed" | "unknown" | "failed"
+  > => {
+    const { data, isError } = await processQuery.refetch();
+    if (isError) return "failed";
+    return data?.processes.some((process) => process.state === "uncertain")
+      ? "unknown"
+      : "confirmed";
+  };
+  const paletteRefresh = {
+    refreshPorts: async () => {
+      const id = "refresh-ports";
+      if (!canListPorts) {
+        toast.info(
+          opening
+            ? "Shed is still opening. Try again in a moment."
+            : "Ports aren't available on this Computer.",
+          { id },
+        );
+        return;
+      }
+      const { data, isError } = await portQuery.refetch();
+      // The port query reports its typed failure once for every consumer.
+      if (isError) return;
+      else if (data && "error" in data)
+        toast.info("Ports aren't set up on this Computer.", { id });
+      else toast.success("Ports refreshed.", { id });
+    },
+    refreshProcesses: async () => {
+      const id = "refresh-processes";
+      if (!canListProcesses) {
+        toast.info(
+          opening
+            ? "Shed is still opening. Try again in a moment."
+            : "Processes aren't available on this Computer.",
+          { id },
+        );
+        return;
+      }
+      const result = await checkProcesses();
+      // The process query already reports its typed failure once.
+      if (result === "failed") return;
+      if (result === "unknown")
+        toast.info("Refreshed, but some commands' state is still unknown.", {
+          id,
+        });
+      else toast.success("Processes refreshed.", { id });
+    },
+  };
   useEffect(() => {
-    if (!app) return;
-    return registerCatalog(
-      app.commands,
-      shedCommands(
-        () => commandActions.current.refreshPorts(),
-        () => commandActions.current.refreshProcesses(),
-      ),
-    );
-  }, [app]);
+    palette.current = paletteRefresh;
+  });
 
   if (appContext?.teamHasComputers === false)
     return (
       <NoTeamComputersState
         onAllowAccess={
           app && !appContext.computerAccessGranted
-            ? () =>
-                void app.ui
-                  .requestAppPermissions({ computers: ["computer.execute"] })
-                  .catch((cause: unknown) => {
-                    reportCatchFailure("Could not open App permissions", cause);
-                    return undefined;
-                  })
+            ? () => {
+                requestComputerAccess(app);
+              }
             : undefined
         }
       />
@@ -136,17 +223,15 @@ function ShedWorkspace({
     processRefusal?.action === "retry"
       ? refreshProcesses
       : processRefusal?.action === "grant" && app
-        ? () =>
-            void app.ui
-              .requestAppPermissions({ computers: ["computer.execute"] })
-              .catch((cause: unknown) => {
-                reportCatchFailure("Could not open App permissions", cause);
-              })
+        ? () => {
+            requestComputerAccess(app);
+          }
         : undefined;
 
   return (
     <ShedDataContext.Provider
       value={{
+        computer,
         ports: {
           items: ports,
           status: portStatus,
@@ -154,9 +239,7 @@ function ShedWorkspace({
           refresh: canListPorts ? refreshPorts : undefined,
           expose: canListPorts ? (port) => changePort(port, true) : undefined,
           unexpose: canListPorts
-            ? (port) => {
-                void changePort(port, false);
-              }
+            ? (port) => changePort(port, false)
             : undefined,
         },
         processes: {
@@ -174,6 +257,7 @@ function ShedWorkspace({
           fix: processFix,
           actions: processActions,
           refresh: canListProcesses ? refreshProcesses : undefined,
+          check: canListProcesses ? checkProcesses : undefined,
           start: canListProcesses ? startCommand : undefined,
           stop: canListProcesses
             ? (id) => {
@@ -199,16 +283,11 @@ export function NoTeamComputersState({
   onAllowAccess?: () => void;
 }) {
   return (
-    <main className="grid h-full min-h-0 grid-cols-1 place-items-center bg-base-200 p-6 text-base-content">
+    <main className="grid h-full min-h-0 grid-cols-1 place-items-center bg-base-100 p-6 text-base-content">
       <EmptyState
         className="w-full max-w-[460px]"
         data-absence="team-computers-empty"
-        variant="panel"
-        visual={
-          <span className="inline-grid size-16 place-items-center rounded-full bg-base-200 text-primary">
-            <Sigil name="computer" size={48} />
-          </span>
-        }
+        visual={<Sigil name="computer" size={32} />}
         title="No Computer yet."
         description={
           onAllowAccess
@@ -251,48 +330,110 @@ function shedCommands(
   ];
 }
 
+const backendLabels = {
+  "on-box-vm": "Fungi server",
+  "platform-container": "Cloud container",
+  local: "This machine",
+} satisfies Record<
+  ComputerInstrumentSnapshot["backends"][number]["kind"],
+  string
+>;
+
+/** The facts the host reports for this Computer: where it runs and how long it has been up. */
+function hostFacts(
+  snapshot: ComputerInstrumentSnapshot | null,
+  uptimeSeconds: number | null,
+): readonly (string | null)[] {
+  const backend = snapshot?.backends[0];
+  return [
+    backend ? backendLabels[backend.kind] : null,
+    backend?.folderLabel ?? null,
+    uptimeSeconds === null ? null : `up ${formatDuration(uptimeSeconds)}`,
+    snapshot && !snapshot.internet.effective ? "internet off" : null,
+  ];
+}
+
+/** How long Shed waits for the host's first context before showing an absence. */
+const SETTLE_MS = 400;
+
+/** False until `ms` after mount, so a first paint can wait for the host. */
+function useSettled(ms: number): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSettled(true);
+    }, ms);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [ms]);
+  return settled;
+}
+
+/** Seconds awake, from the terminal's reading and the time since it arrived. */
+function useUptime(
+  reading: Readonly<{ seconds: number; at: number }> | null,
+): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (reading === null) return;
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, 30_000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [reading]);
+  return reading === null
+    ? null
+    : reading.seconds + Math.max(0, Math.floor((now - reading.at) / 1000));
+}
+
 /**
- * Workspace presentation. Computer/Agar owns port admission; Ladle supplies fixtures.
+ * The Computer page for the window's Computer. Computer/Agar owns every
+ * readout and admission; Ladle supplies fixtures through the same context.
  */
 export function ShedWorkspaceView({
   app,
   computerId,
   computerAccessGranted = false,
 }: ShedWorkspaceViewProps) {
-  const workspace = useRef<HTMLDivElement>(null);
-  const [bounds, setBounds] = useState({ width: 0, height: 0 });
-  useEffect(() => {
-    const element = workspace.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      setBounds({
-        width: entry.contentRect.width,
-        height: entry.contentRect.height,
-      });
-    });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
   const terminalAvailable =
     computerId !== null && app?.capabilities.has(computerTerminal) === true;
+  const data = useShedData();
   const {
+    computer,
     ports: { items: ports, status: portStatus },
-    processes: {
-      items: processes,
-      loading: processLoading,
-      error: processError,
-    },
-  } = useShedData();
-  const [openTray, setOpenTray] = useState<string | null>(null);
+    processes: { items: processes },
+  } = data;
+  const snapshot = computer?.snapshot ?? null;
   const liveContext = useStore(app?.context);
   const openRequest = liveContext?.openRequest ?? null;
   const execOnly = liveContext?.setup?.terminal === "exec-only";
+  const runtimeMissing = liveContext?.setup?.terminal === "missing";
+  const [tab, setTab] = useState("preview");
+  const [terminalCommand, setTerminalCommand] = useState<Readonly<{
+    id: number;
+    command: string;
+    computerId: string;
+  }> | null>(null);
+  const openDirectory =
+    terminalAvailable && !execOnly
+      ? (directory: string) => {
+          setTerminalCommand((previous) => ({
+            id: (previous?.id ?? 0) + 1,
+            command: `cd -- ${quote([directory])}`,
+            computerId,
+          }));
+        }
+      : undefined;
+  const settled = useSettled(SETTLE_MS);
+  const [previewPort, setPreviewPort] = useState<number | null>(null);
   const handledOpenRequest = useRef<string | null>(null);
-  const [processNavigation, setProcessNavigation] = useState<NonNullable<
-    ShedTraysProps["processNavigation"]
-  > | null>(null);
+  const [processNavigation, setProcessNavigation] = useState<Readonly<{
+    requestId: string;
+    processId: string;
+  }> | null>(null);
   useEffect(() => {
     if (
       computerId === null ||
@@ -306,208 +447,259 @@ export function ShedWorkspaceView({
     if (processId === null) return;
     handledOpenRequest.current = openRequest.requestId;
     setProcessNavigation({ requestId: openRequest.requestId, processId });
-    setOpenTray(execOnly ? null : "processes");
-  }, [computerId, openRequest, execOnly]);
-  const [trayInset, setTrayInset] = useState<number | undefined>(undefined);
-  const [previewPort, setPreviewPort] = useState<number | null>(null);
-  const [previewVisible, setPreviewVisible] = useState(false);
+    setTab("processes");
+  }, [computerId, openRequest]);
   const [terminal, setTerminal] = useState<{
-    computerId: string;
     name: string | null;
     state: TerminalState;
+    uptime: Readonly<{ seconds: number; at: number }> | null;
   } | null>(null);
   const onTerminalStatus = useCallback(
-    (status: { name: string | null; state: TerminalState }) => {
-      if (computerId !== null) setTerminal({ ...status, computerId });
+    (status: {
+      name: string | null;
+      state: TerminalState;
+      uptimeSeconds: number | null;
+    }) => {
+      setTerminal((current) => ({
+        name: status.name,
+        state: status.state,
+        uptime:
+          status.uptimeSeconds === null
+            ? (current?.uptime ?? null)
+            : current?.uptime?.seconds === status.uptimeSeconds
+              ? current.uptime
+              : { seconds: status.uptimeSeconds, at: Date.now() },
+      }));
     },
-    [computerId],
+    [],
   );
-  const terminalNow =
-    terminalAvailable && terminal?.computerId === computerId ? terminal : null;
-  const narrow = bounds.width < 540;
-  const preview = ports?.find((port) => port.port === previewPort) ?? null;
-  const openPreview = (port: ShedPreviewPort) => {
+  const uptime = useUptime(
+    snapshot === null || snapshot.runtime.state === "running"
+      ? (terminal?.uptime ?? null)
+      : null,
+  );
+  const openPreview = (port: PreviewPort) => {
     if (port.openMode === "external-only") {
       window.open(port.previewUrl, "_blank", "noopener,noreferrer");
       return;
     }
     setPreviewPort(port.port);
-    setPreviewVisible(true);
-    setOpenTray(null);
+    setTab("preview");
   };
-  const processesAvailable =
-    processes !== null || processLoading || processError !== null;
-  const accessTray = useComputerAccessTray({
-    app,
-    terminal: terminalNow,
-    processes:
-      processError !== null
-        ? { kind: "error" }
-        : processes !== null
-          ? { kind: "loaded", count: processes.length }
-          : processLoading
-            ? { kind: "loading" }
-            : { kind: "unavailable" },
-    ports:
-      portStatus === "error"
-        ? { kind: "error" }
-        : portStatus === "loaded" && ports !== null
-          ? { kind: "loaded", count: ports.length }
-          : portStatus === "loading"
-            ? { kind: "loading" }
-            : { kind: "unavailable" },
-  });
-  // Shed's one bottom bar is the shell's window status bar: Shed declares its
-  // terminal state, trays and Access there and answers their clicks here.
-  useWindowStatus(
-    app,
-    computerId === null
-      ? []
-      : [
-          ...(execOnly
-            ? [
-                {
-                  kind: "text" as const,
-                  id: "terminal",
-                  text: "Commands ready",
-                  tone: "success" as const,
-                },
-              ]
-            : terminalNow
-              ? [
-                  {
-                    kind: "text" as const,
-                    id: "terminal",
-                    text: `Terminal ${terminalNow.state}`,
-                    tone: terminalTone(terminalNow.state),
-                  },
-                ]
-              : terminalAvailable
-                ? []
-                : [
-                    {
-                      kind: "text" as const,
-                      id: "terminal",
-                      text: "Terminal unavailable",
-                      tone: "warning" as const,
-                    },
-                  ]),
-          ...(portStatus === "not-configured"
-            ? []
-            : [
-                {
-                  kind: "button" as const,
-                  id: "ports",
-                  text: "Ports",
-                  icon: "ports" as const,
-                  count: ports?.length ?? 0,
-                  opens: "dialog" as const,
-                  expanded: openTray === "ports",
-                },
-              ]),
-          ...(execOnly
-            ? []
-            : [
-                {
-                  kind: "button" as const,
-                  id: "processes",
-                  text: "Processes",
-                  icon: "processes" as const,
-                  opens: "dialog" as const,
-                  expanded: openTray === "processes",
-                  count:
-                    processes?.filter((process) => process.state === "running")
-                      .length ?? 0,
-                  disabled: !processesAvailable,
-                  title: processesAvailable
-                    ? "Processes on this Computer"
-                    : "Processes can't be listed yet",
-                },
-              ]),
-          ...(narrow && preview
-            ? [
-                {
-                  kind: "toggle" as const,
-                  id: "screen",
-                  text: `:${String(preview.port)}`,
-                  pressed: previewVisible,
-                },
-              ]
-            : []),
-          {
-            kind: "button" as const,
-            id: "access",
-            text: "Access",
-            icon: "access" as const,
-            opens: "dialog" as const,
-            expanded: openTray === "access",
-            title: terminalAvailable
-              ? "Shed can run commands on this Computer"
-              : "Shed can't run commands on this Computer",
-          },
-        ],
-    (action) => {
-      if (action.itemId === "screen") {
-        setPreviewVisible((visible) => !visible);
-        return true;
-      }
-      if (execOnly && action.itemId === "processes") return false;
-      if (["ports", "processes", "access"].includes(action.itemId)) {
-        // The tray opens above the key the person used in the shell's bar.
-        setTrayInset(action.anchor?.start);
-        setOpenTray((open) => (open === action.itemId ? null : action.itemId));
-        return true;
-      }
-      return false;
-    },
-  );
+
+  // A host publishes its Computer and setup a moment after Shed mounts; an
+  // empty page for that moment beats flashing a wrong state.
+  if (!settled && (computerId === null || liveContext?.setup === undefined))
+    return <main aria-busy="true" className="h-full bg-base-100" />;
+
+  if (computerId === null || runtimeMissing)
+    return (
+      <main className="grid h-full min-h-0 place-items-center bg-base-100 p-lg text-base-content">
+        <EmptyState
+          className="max-w-md text-center"
+          data-absence={
+            runtimeMissing ? "computer-runtime" : "computer-context"
+          }
+          role="status"
+          title={
+            runtimeMissing ? "Commands are unavailable" : "No Computer selected"
+          }
+          description={
+            runtimeMissing
+              ? (liveContext.setup.terminalReason ??
+                "The command runner is not connected. Reopen Shed to reconnect.")
+              : computerAccessGranted
+                ? "No Computer is attached to this window."
+                : "No Computer is attached to this window. Allow Computer access to use one here."
+          }
+          actions={
+            app && computerId === null && !computerAccessGranted ? (
+              <Button
+                size="sm"
+                onClick={() => {
+                  requestComputerAccess(app);
+                }}
+              >
+                Allow Computer access
+              </Button>
+            ) : null
+          }
+        />
+      </main>
+    );
+
+  const runningProcesses = processes?.filter(
+    (process) => process.state === "running",
+  ).length;
+  const runtime = snapshot?.runtime ?? null;
+  const start = computer?.start ?? null;
+  const action =
+    execOnly && app ? (
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          void app.ui.openSetup("computer").then(
+            (result) => {
+              if (result === "unavailable")
+                toast.info("Computer setup isn't available on this host.");
+            },
+            (cause: unknown) => {
+              reportCatchFailure("Could not open Computer setup", cause);
+            },
+          );
+        }}
+      >
+        Add a hosted Computer
+      </Button>
+    ) : start &&
+      (runtime?.state === "sleeping" || runtime?.state === "start_failed") ? (
+      <Button size="sm" loading={start.pending} onClick={start.run}>
+        {runtime.state === "sleeping" ? "Wake" : "Start again"}
+      </Button>
+    ) : null;
+  const setInternet = computer?.setInternet ?? null;
+  const name = snapshot?.name ?? terminal?.name ?? "This Computer";
+  const canReadFiles = app?.capabilities.has(computerList) === true;
+  // A host with neither a terminal nor previews has nothing for the Preview
+  // tab to show, so the command runner takes the page.
+  const showPreview =
+    !execOnly ||
+    (portStatus !== "not-configured" && portStatus !== "unavailable");
   return (
-    <main
-      className="shed-workspace flex h-full min-h-0 w-full flex-col overflow-hidden bg-base-200 font-sans text-base-content"
-      aria-label="Shed Computers workspace"
-    >
-      <div ref={workspace} className="relative min-h-0 flex-1">
-        <MaosaicoRoot
-          bounds={bounds}
-          tiling={{
-            layout: "main-top",
-            mainSize: bounds.width >= 540 ? bounds.height * 0.5 : bounds.height,
-            gap: 8,
-          }}
-        >
-          <ShedLayout
+    <ComputerPage
+      computerId={computerId}
+      name={name}
+      runtime={runtime}
+      facts={
+        execOnly
+          ? ["local", ...hostFacts(snapshot, uptime)]
+          : hostFacts(snapshot, uptime)
+      }
+      action={action}
+      menu={{
+        internet:
+          snapshot && setInternet
+            ? { on: snapshot.internet.enabled, onChange: setInternet }
+            : undefined,
+      }}
+      tab={tab}
+      onTabChange={setTab}
+      tabs={[
+        ...(showPreview
+          ? [
+              {
+                id: "preview",
+                label: "Preview",
+                content: (
+                  <PreviewPane
+                    quiet={
+                      runtime && runtime.state !== "running" ? (
+                        <RuntimeNote
+                          name={name}
+                          runtime={runtime}
+                          processes={processes}
+                        />
+                      ) : undefined
+                    }
+                    ports={ports}
+                    status={portStatus}
+                    processes={processes}
+                    port={previewPort}
+                    onPortChange={setPreviewPort}
+                    onExpose={() => {
+                      setTab("ports");
+                    }}
+                  />
+                ),
+              },
+            ]
+          : []),
+
+        // A host without a terminal runs commands in the drawer instead.
+        ...(execOnly
+          ? []
+          : [
+              {
+                id: "processes",
+                label: "Processes",
+                count: runningProcesses === 0 ? undefined : runningProcesses,
+                content: (
+                  <ProcessesTab
+                    processes={data.processes}
+                    ports={ports}
+                    onPreview={openPreview}
+                    focusProcess={processNavigation}
+                  />
+                ),
+              },
+            ]),
+        ...(portStatus === "not-configured"
+          ? []
+          : [
+              {
+                id: "ports",
+                label: "Ports",
+                count: ports?.length === 0 ? undefined : ports?.length,
+                content: (
+                  <PortsTab
+                    ports={data.ports}
+                    processes={processes}
+                    onPreview={openPreview}
+                  />
+                ),
+              },
+            ]),
+        ...(app && canReadFiles
+          ? [
+              {
+                id: "files",
+                label: "Files",
+                content: (
+                  <FilesTab
+                    app={app}
+                    computerId={computerId}
+                    onOpenInTerminal={openDirectory}
+                  />
+                ),
+              },
+            ]
+          : []),
+      ]}
+      terminal={
+        app && terminalAvailable && !execOnly ? (
+          <ShellPanel
+            key={computerId}
             app={app}
             computerId={computerId}
-            computerAccessGranted={computerAccessGranted}
-            terminalAvailable={terminalAvailable}
-            bounds={bounds}
-            narrow={narrow}
-            preview={preview}
-            previewVisible={previewVisible}
-            onClosePreview={() => {
-              setPreviewVisible(false);
-              setPreviewPort(null);
-            }}
-            onTerminalStatus={onTerminalStatus}
-            execOnly={execOnly}
-            openPreview={openPreview}
-            processNavigation={processNavigation}
+            onStatusChange={onTerminalStatus}
+            commandRequest={
+              terminalCommand?.computerId === computerId
+                ? terminalCommand
+                : null
+            }
+            openRuntimeSetup={() => app.ui.openSetup("computer")}
           />
-        </MaosaicoRoot>
-      </div>
-      {computerId === null ? null : (
-        <ShedTrays
-          processesInPane={execOnly}
-          placement="host"
-          openPreview={openPreview}
-          openId={openTray}
-          onOpenChange={setOpenTray}
-          processNavigation={processNavigation}
-          extraItems={[accessTray]}
-          {...(trayInset === undefined ? {} : { hostInset: trayInset })}
-        />
-      )}
-    </main>
+        ) : execOnly ? (
+          <CommandRunner previews={showPreview} processes={data.processes} />
+        ) : (
+          <p
+            role="status"
+            data-absence="terminal-permission"
+            className="m-0 grid h-full place-items-center bg-base-300 p-lg text-center text-sm shed-terminal-note"
+          >
+            Shed can’t run commands on this Computer yet. Allow Computer access
+            in the window controls.
+          </p>
+        )
+      }
+      terminalRequest={
+        terminalCommand?.computerId === computerId
+          ? terminalCommand.id
+          : undefined
+      }
+      terminalLabel={execOnly ? "Commands" : undefined}
+    />
   );
 }
 
@@ -516,242 +708,3 @@ export type ShedWorkspaceViewProps = {
   computerId: string | null;
   computerAccessGranted?: boolean;
 };
-
-function ShedLayout({
-  app,
-  computerId,
-  computerAccessGranted,
-  terminalAvailable,
-  bounds,
-  narrow,
-  preview,
-  previewVisible,
-  onClosePreview,
-  onTerminalStatus,
-  execOnly,
-  openPreview,
-  processNavigation,
-}: ShedWorkspaceViewProps & {
-  terminalAvailable: boolean;
-  execOnly: boolean;
-  openPreview: (port: ShedPreviewPort) => void;
-  processNavigation: ShedTraysProps["processNavigation"];
-  bounds: { width: number; height: number };
-  narrow: boolean;
-  preview: ShedPreviewPort | null;
-  previewVisible: boolean;
-  onClosePreview: () => void;
-  onTerminalStatus: (status: {
-    name: string | null;
-    state: TerminalState;
-  }) => void;
-}) {
-  const layout = useMaosaicoLayout();
-  const context = useStore(app?.context);
-  const runtimeMissing = context?.setup?.terminal === "missing";
-  const showSplitPreview = preview !== null && previewVisible && !narrow;
-  const previewPaneOrdered = useRef(false);
-  useEffect(() => {
-    if (!showSplitPreview) {
-      previewPaneOrdered.current = false;
-      return;
-    }
-    if (previewPaneOrdered.current) return;
-    previewPaneOrdered.current = true;
-    requestAnimationFrame(() => {
-      layout.swap("terminal", "preview");
-    });
-  }, [layout, showSplitPreview]);
-  const closePreview = () => {
-    onClosePreview();
-    if (layout.zoomedId === "preview") layout.zoom(null);
-  };
-  const popOutPreview = () => {
-    if (preview)
-      window.open(preview.previewUrl, "_blank", "noopener,noreferrer");
-  };
-  return (
-    <>
-      {showSplitPreview ? (
-        <ShedPane id="preview">
-          <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
-            <PortPreview
-              port={preview}
-              onClose={closePreview}
-              onPopOut={popOutPreview}
-            />
-          </div>
-        </ShedPane>
-      ) : null}
-      <ShedPane id="terminal">
-        <section
-          className="flex h-full min-h-0 w-full flex-col overflow-hidden"
-          aria-label={execOnly ? "Processes" : "Terminal"}
-        >
-          {runtimeMissing ? (
-            <EmptyState
-              className="m-auto max-w-lg p-6"
-              role="status"
-              variant="hint"
-              title="Commands are unavailable"
-              description={
-                context.setup.terminalReason ??
-                "The command runner is not connected. Reopen Shed to reconnect."
-              }
-            />
-          ) : computerId !== null && execOnly ? (
-            narrow && preview && previewVisible ? (
-              <PortPreview
-                port={preview}
-                onClose={closePreview}
-                onPopOut={popOutPreview}
-              />
-            ) : (
-              <div className="min-h-0 flex-1 overflow-auto pb-6">
-                <div className="mx-auto w-full max-w-3xl">
-                  <header className="flex items-center gap-4 px-4 pt-5 sm:px-6 sm:pt-6">
-                    <Sigil name="computer" size={48} />
-                    <div className="min-w-0 space-y-1">
-                      <h1 className="text-lg font-semibold">Run a command</h1>
-                      <p className="text-sm text-base-content/70">
-                        Run commands in your working folder and read the results
-                        here.
-                      </p>
-                    </div>
-                  </header>
-                  <ShedProcessPanel
-                    openPreview={openPreview}
-                    processNavigation={processNavigation}
-                  />
-                </div>
-              </div>
-            )
-          ) : computerId !== null && app && terminalAvailable ? (
-            <ShellPanel
-              key={computerId}
-              app={app}
-              computerId={computerId}
-              onStatusChange={onTerminalStatus}
-              openRuntimeSetup={() => app.ui.openSetup("computer")}
-              screen={
-                narrow && preview && previewVisible ? (
-                  <PortPreview
-                    port={preview}
-                    onClose={closePreview}
-                    onPopOut={popOutPreview}
-                  />
-                ) : undefined
-              }
-            />
-          ) : (
-            <>
-              <EmptyState
-                className="grid min-h-0 flex-1 content-center justify-items-center p-4 text-center"
-                data-absence={
-                  computerId ? "terminal-permission" : "computer-context"
-                }
-                role="status"
-                variant="hint"
-                title={
-                  computerId ? "Terminal unavailable" : "No Computer selected"
-                }
-                description={
-                  computerId
-                    ? "Shed can’t run commands on this Computer yet. Allow Computer access in the window controls."
-                    : computerAccessGranted
-                      ? "No Computer is attached to this window."
-                      : "No Computer is attached to this window. Allow Computer access to use one here."
-                }
-                actions={
-                  app && computerId === null && !computerAccessGranted ? (
-                    <Button
-                      size="sm"
-                      onClick={() =>
-                        void app.ui
-                          .requestAppPermissions({
-                            computers: ["computer.execute"],
-                          })
-                          .catch((cause: unknown) => {
-                            reportCatchFailure(
-                              "Could not open App permissions",
-                              cause,
-                            );
-                            return undefined;
-                          })
-                      }
-                    >
-                      Allow Computer access
-                    </Button>
-                  ) : null
-                }
-              />
-            </>
-          )}
-        </section>
-      </ShedPane>
-      {showSplitPreview ? (
-        <div
-          className="absolute inset-x-0 z-20 -translate-y-1/2"
-          style={{
-            top: (layout.divider?.position ?? bounds.height / 2) + 8,
-          }}
-        >
-          {layout.divider ? (
-            <ResizeHandle
-              className="absolute left-1/2 -translate-x-1/2"
-              aria-label="Preview and terminal size"
-              orientation="horizontal"
-              variant="notch"
-              value={layout.divider.position}
-              min={layout.divider.min}
-              max={layout.divider.max}
-              onValueChange={layout.resizeMain}
-              onDoubleClick={() => {
-                layout.resizeMain(bounds.height / 2);
-              }}
-              {...layout.divider.props}
-            />
-          ) : null}
-        </div>
-      ) : null}
-    </>
-  );
-}
-
-function ShedPane({
-  id,
-  children,
-}: {
-  id: "preview" | "terminal";
-  children: ReactNode;
-}) {
-  const pane = useMaosaicoItem({
-    id,
-    frame: { x: 0, y: 0, width: 560, height: 180 },
-    minima: { width: 240, height: id === "preview" ? 140 : 120 },
-  });
-  return (
-    <div
-      className="shed-pane absolute flex min-h-0 min-w-0 p-1"
-      data-shed-pane={id}
-      hidden={!pane.visible}
-      style={{
-        left: pane.frame.x,
-        top: pane.frame.y,
-        width: pane.frame.width,
-        height: pane.frame.height,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-function terminalTone(
-  state: TerminalState,
-): "success" | "error" | "warning" | "neutral" {
-  if (state === "open") return "success";
-  if (state === "failed") return "error";
-  if (state === "starting") return "warning";
-  return "neutral";
-}

@@ -82,7 +82,16 @@ export function useShedProcesses(app: QueryApp | null, visible: boolean) {
       handle.list(),
     ),
     enabled,
-    refetchInterval: visible ? 10_000 : false,
+    // While anything runs, look every second so an exit shows at once;
+    // an idle list settles back to a slow poll.
+    refetchInterval: (query) =>
+      !visible
+        ? false
+        : query.state.data?.processes.some(
+              (process) => process.state === "running",
+            )
+          ? 1_000
+          : 10_000,
   });
   useEffect(() => {
     if (query.isError)

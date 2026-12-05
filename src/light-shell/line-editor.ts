@@ -52,6 +52,8 @@ export function editLineKey(
   if (event.altKey || event.metaKey) return null;
   if (event.ctrlKey) {
     switch (event.key.toLowerCase()) {
+      case "u":
+        return { text: state.text.slice(state.cursor), cursor: 0 };
       case "a":
         return editLine(state, { type: "home" });
       case "e":

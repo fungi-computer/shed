@@ -1,7 +1,11 @@
 import type { AppContext, AppRoot } from "@fungi.computer/agar";
-import { createCapabilityRegistry } from "@fungi.computer/agar";
+import { AppError, createCapabilityRegistry } from "@fungi.computer/agar";
 import { appMethods } from "@fungi.computer/agar/backend";
-import { computerTerminal } from "@fungi.computer/agar/computer";
+import {
+  computerList,
+  computerReadFile,
+  computerTerminal,
+} from "@fungi.computer/agar/computer";
 import { runCommandInputSchema } from "../src/light-shell/run-command-contract.js";
 
 type ShedConnection = Pick<
@@ -61,7 +65,7 @@ function previewTerminal() {
         computerName: "Workbench",
         teamName: "Preview Team",
         modelDoor: "Workbench",
-        uptimeSeconds: 0,
+        uptimeSeconds: 2 * 3600 + 14 * 60,
         version: "workbench",
       }),
     output: () => Promise.resolve(output),
@@ -75,17 +79,95 @@ function previewTerminal() {
   };
 }
 
+/** A small project tree for the Files tab; nothing here is read from a Computer. */
+const workspaceFiles = new Map<string, string>([
+  [
+    "/workspace/field-notes/package.json",
+    '{\n  "name": "field-notes",\n  "private": true,\n  "scripts": {\n    "dev": "vite --host 0.0.0.0",\n    "build": "vite build",\n    "test": "vitest run"\n  }\n}\n',
+  ],
+  [
+    "/workspace/field-notes/README.md",
+    "# Field Notes\n\nNotes from the trail, served by Vite on port 5173.\n",
+  ],
+  [
+    "/workspace/field-notes/src/main.ts",
+    'import { notes } from "./notes";\n\nconst list = document.querySelector("ul");\nfor (const note of notes) {\n  const item = document.createElement("li");\n  item.textContent = note.title;\n  list?.append(item);\n}\n',
+  ],
+  [
+    "/workspace/field-notes/src/notes.ts",
+    'export const notes = [\n  { title: "Moss on north walls" },\n  { title: "Lichen survey, Oct 30" },\n  { title: "Spore print colours" },\n];\n',
+  ],
+  ["/workspace/field-notes/vite.config.ts", "export default {};\n"],
+]);
+
+function provideFiles(
+  capabilities: ReturnType<typeof createCapabilityRegistry>,
+) {
+  capabilities.provide(computerList, {
+    list: ({ path, offset, limit }) => {
+      const prefix = `${path.replace(/\/$/, "")}/`;
+      const entries = new Map<
+        string,
+        {
+          name: string;
+          type: "file" | "directory";
+          size: number;
+          modifiedAt: number;
+        }
+      >();
+      for (const [name, contents] of workspaceFiles) {
+        if (!name.startsWith(prefix)) continue;
+        const relative = name.slice(prefix.length);
+        const segment = relative.split("/")[0] ?? relative;
+        entries.set(segment, {
+          name: segment,
+          type: relative.includes("/") ? "directory" : "file",
+          size: contents.length,
+          modifiedAt: Date.now() - 4 * 60_000,
+        });
+      }
+      const listing = [...entries.values()];
+      return Promise.resolve({
+        path,
+        entries: listing.slice(offset, offset + limit),
+        nextOffset: offset + limit < listing.length ? offset + limit : null,
+      });
+    },
+  });
+  capabilities.provide(computerReadFile, {
+    open: ({ path }) => {
+      const content = workspaceFiles.get(path);
+      return Promise.resolve({
+        response: () =>
+          Promise.resolve(
+            new Response(content ?? null, {
+              headers: { "content-type": "application/octet-stream" },
+              status: content === undefined ? 404 : 200,
+            }),
+          ),
+        close: () => Promise.resolve(),
+        [Symbol.dispose]() {
+          /* Story read owns no remote resource. */
+        },
+      });
+    },
+  });
+}
+
 export function createShedFixture({
   selected = true,
   terminal = true,
   terminalState = "open",
-  status,
+  files = false,
+  execOnly = false,
 }: {
   selected?: boolean;
   terminal?: boolean;
   terminalState?: "open" | "connecting" | "failed" | "closed";
-  /** The window's status bar; a story without a shell drops its items. */
-  status?: Pick<AppRoot["ui"], "reportStatus" | "onStatusAction">;
+  /** Offer the Computer's files, as a host that grants `computer.list` does. */
+  files?: boolean;
+  /** A host that runs one command at a time and has no terminal. */
+  execOnly?: boolean;
 } = {}) {
   let context: AppContext = {
     computerId: selected ? "Workbench" : null,
@@ -93,6 +175,16 @@ export function createShedFixture({
     visibility: "visible",
     openRequest: null,
   };
+  if (execOnly)
+    context = {
+      ...context,
+      setup: {
+        models: "unknown",
+        media: "unknown",
+        git: "unknown",
+        terminal: "exec-only",
+      },
+    };
   const listeners = new Set<(value: AppContext) => void>();
   const capabilities = createCapabilityRegistry();
   if (terminal)
@@ -101,15 +193,18 @@ export function createShedFixture({
         if (terminalState === "connecting") return new Promise(() => undefined);
         if (terminalState === "failed")
           return Promise.reject(
-            new Error(
-              "The Computer disconnected before the terminal could open.",
-            ),
+            new AppError("Terminal transport timed out", {
+              code: "HOST_FAILURE",
+              retryable: true,
+              reason: "timed_out",
+            }),
           );
         const session = previewTerminal();
         if (terminalState === "closed") session[Symbol.dispose]();
         return Promise.resolve(session);
       },
     });
+  if (files) provideFiles(capabilities);
   // Canned light-shell output: the preview never runs a Computer command.
   capabilities.provide(appMethods, {
     call: (_method: string, input: string) => {
@@ -126,7 +221,7 @@ export function createShedFixture({
     },
   });
   const app: ShedConnection = {
-    ui: status ? { ...previewUi, ...status } : previewUi,
+    ui: previewUi,
     commands: { register: () => Promise.resolve(() => undefined) },
     capabilities,
     context: {

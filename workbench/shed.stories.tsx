@@ -1,182 +1,333 @@
-import { ShellPanel } from "../src/light-shell/shell-panel.js";
 import type { StoryDefault } from "@ladle/react";
-import { Button } from "@fungi.computer/caps/components/button";
-import type { ComputerProcess } from "@fungi.computer/agar/computer";
+import type {
+  ComputerInstrumentSnapshot,
+  ComputerProcess,
+  ComputerRuntimeState,
+} from "@fungi.computer/agar/computer";
+import { createQueryClient } from "@fungi.computer/agar/query";
+import { Toaster } from "@fungi.computer/caps/components/toaster";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
+import { ShellPanel } from "../src/light-shell/shell-panel.js";
 import { NoTeamComputersState, ShedWorkspaceView } from "../src/shed-app.js";
 import { ShedDataContext } from "../src/shed-data.js";
 import { createShedFixture } from "./fixtures.js";
 
 export default { title: "Shed" } satisfies StoryDefault;
 
-const liveProcesses: readonly ComputerProcess[] = [
-  {
-    port: null,
-    id: "proc-dev",
-    command: "pnpm dev",
-    cwd: "/workspace/field-notes",
-    startedAt: 1,
-    state: "running",
-    exitCode: null,
-    sync: "synced",
-    endedAt: null,
-    endedReason: null,
-  },
-  {
-    port: null,
-    id: "proc-server",
-    command: "node server.js",
-    cwd: "/workspace/field-notes",
-    startedAt: 2,
-    state: "running",
-    exitCode: null,
-    sync: "synced",
-    endedAt: null,
-    endedReason: null,
-  },
-];
+const previewUrl = new URL("./field-notes.html", import.meta.url).href;
+const minute = 60_000;
 
-function Workbench({
-  selected = true,
-  terminal = true,
-  narrow = false,
-  tile = false,
-  live = false,
+/** Processes as the host lists them: two running, one passed, one failed. */
+function fixtureProcesses(now: number): ComputerProcess[] {
+  return [
+    {
+      port: 5173,
+      id: "proc-dev",
+      command: "pnpm dev",
+      cwd: "/workspace/field-notes",
+      startedAt: now - 134 * minute,
+      state: "running",
+      exitCode: null,
+      sync: "synced",
+      endedAt: null,
+      endedReason: null,
+    },
+    {
+      port: 3000,
+      id: "proc-api",
+      command: "node api/server.mjs",
+      cwd: "/workspace/field-notes",
+      startedAt: now - 52 * minute,
+      state: "running",
+      exitCode: null,
+      sync: "synced",
+      endedAt: null,
+      endedReason: null,
+    },
+    {
+      port: null,
+      id: "proc-test",
+      command: "pnpm test",
+      cwd: "/workspace/field-notes",
+      startedAt: now - 9 * minute,
+      state: "exited",
+      exitCode: 0,
+      sync: "synced",
+      endedAt: now - 8 * minute,
+      endedReason: null,
+    },
+    {
+      port: null,
+      id: "proc-lint",
+      command: "pnpm lint",
+      cwd: "/workspace/field-notes",
+      startedAt: now - 6 * minute,
+      state: "exited",
+      exitCode: 1,
+      sync: "synced",
+      endedAt: now - 6 * minute + 4_000,
+      endedReason: null,
+    },
+  ];
+}
+
+const output = new Map<string, readonly string[]>(
+  Object.entries({
+    "proc-dev": [
+      "> field-notes@0.1.0 dev",
+      "> vite --host 0.0.0.0",
+      "",
+      "  VITE v6.3.5  ready in 412 ms",
+      "",
+      "  ➜  Local:   http://localhost:5173/",
+      "  ➜  Network: http://10.0.0.4:5173/",
+      "12:41:07 [vite] hmr update /src/notes.ts",
+      "12:52:30 [vite] page reload src/main.ts",
+    ],
+    "proc-api": ["listening on :3000", "GET /api/notes 200 4ms"],
+    "proc-test": [
+      " ✓ notes.test.ts (6 tests) 41ms",
+      "",
+      " Test Files  1 passed (1)",
+    ],
+    "proc-lint": [
+      "/workspace/field-notes/src/main.ts",
+      "  4:7  error  'list' is possibly null",
+      "",
+      "✖ 1 problem (1 error, 0 warnings)",
+    ],
+  }),
+);
+
+function snapshot(runtime: ComputerRuntimeState): ComputerInstrumentSnapshot {
+  return {
+    computerId: "Workbench",
+    name: "field-notes",
+    runtime,
+    backends: [
+      {
+        id: "backend-1",
+        kind: "platform-container",
+        status: "ready",
+        queuePosition: null,
+        hostId: null,
+        hostLabel: null,
+        folderLabel: null,
+        detachable: false,
+      },
+    ],
+    internet: { enabled: true, effective: true, blockedBy: null },
+  };
+}
+
+export function Workbench({
+  runtime = { state: "running" },
+  name = "field-notes",
   terminalState = "open",
+  terminal = true,
+  execOnly = false,
+  selected = true,
+  ports: portsShown = true,
 }: {
-  selected?: boolean;
-  terminal?: boolean;
-  narrow?: boolean;
-  tile?: boolean;
-  live?: boolean;
+  runtime?: ComputerRuntimeState | null;
+  name?: string;
   terminalState?: NonNullable<
     Parameters<typeof createShedFixture>[0]
   >["terminalState"];
+  terminal?: boolean;
+  execOnly?: boolean;
+  selected?: boolean;
+  ports?: boolean;
 }) {
+  const [now] = useState(() => Date.now());
+  const [client] = useState(createQueryClient);
   const [ports, setPorts] = useState(() =>
-    selected
-      ? [
-          {
-            port: 5173,
-            previewUrl: "https://member.preview.example.test/",
-            openMode: "inline" as const,
-          },
-          {
-            port: 8787,
-            previewUrl: "https://member.preview.example.test/",
-            openMode: "inline" as const,
-          },
-        ].slice(0, live ? 2 : 1)
-      : null,
+    portsShown
+      ? [5173, 3000].map((port) => ({
+          port,
+          previewUrl,
+          openMode: "inline" as const,
+        }))
+      : [],
   );
-  const [processes, setProcesses] = useState(() => liveProcesses);
+  const [processes, setProcesses] = useState(() =>
+    execOnly
+      ? fixtureProcesses(now).slice(2)
+      : runtime?.state === "sleeping"
+        ? fixtureProcesses(now)
+            .slice(0, 2)
+            .map((process) => ({
+              ...process,
+              state: "exited" as const,
+              endedAt: now - 38 * minute,
+              endedReason: "idle-sleep" as const,
+            }))
+        : [
+            ...fixtureProcesses(now),
+            {
+              ...fixtureProcesses(now)[0],
+              id: "proc-slept",
+              command: "pnpm watch",
+              state: "exited" as const,
+              endedAt: now - 38 * minute,
+              endedReason: "idle-sleep" as const,
+            },
+          ],
+  );
+  const [selectedOutput, setSelectedOutput] = useState<string | null>(
+    execOnly ? null : "proc-dev",
+  );
   const [fixture] = useState(() =>
-    createShedFixture({ selected, terminal, terminalState }),
+    createShedFixture({
+      selected,
+      terminal: terminal && !execOnly,
+      terminalState,
+      execOnly,
+      files: true,
+    }),
   );
-  const [computerId, setComputerId] = useState<string | null>(
-    selected ? "Workbench" : null,
-  );
-  const selectComputer = (next: string | null) => {
-    fixture.selectComputer(next);
-    setComputerId(next);
-  };
+  const selectedProcess =
+    processes.find((process) => process.id === selectedOutput) ?? null;
   return (
-    <div
-      className={
-        tile
-          ? "flex h-[400px] w-[560px] min-h-0 flex-col"
-          : "flex h-dvh min-h-[560px] flex-col gap-2 p-2 font-sans"
-      }
-    >
-      {!tile && (
-        <div className="flex items-center justify-between gap-4 text-xs text-base-content/60">
-          <span>
-            Real Shed UI · local Computer fixture · terminal input echoes; no
-            commands run
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              selectComputer(computerId ? null : "Workbench");
-            }}
-          >
-            {computerId ? "Clear Computer" : "Select Workbench"}
-          </Button>
-        </div>
-      )}
-      <div
-        className={
-          narrow
-            ? "min-h-0 w-full max-w-[460px] flex-1 self-center"
-            : "min-h-0 flex-1"
-        }
-      >
+    <QueryClientProvider client={client}>
+      <div className="h-dvh">
+        <Toaster position="bottom-right" />
         <ShedDataContext.Provider
           value={{
+            computer:
+              runtime === null
+                ? undefined
+                : {
+                    snapshot: { ...snapshot(runtime), name },
+                    start: { run: () => undefined, pending: false },
+                    setInternet: () => undefined,
+                  },
             ports: {
-              status:
-                computerId === null || !selected ? "unavailable" : "loaded",
+              status: selected ? "loaded" : "unavailable",
               items: ports,
-              unexpose: live
-                ? (port) => {
-                    setPorts(
-                      (current) =>
-                        current?.filter((item) => item.port !== port) ?? null,
-                    );
-                    return Promise.resolve();
-                  }
-                : undefined,
+              expose: (port) => {
+                setPorts((current) => [
+                  ...current,
+                  {
+                    port,
+                    previewUrl,
+                    openMode: "inline" as const,
+                  },
+                ]);
+                return true as const;
+              },
+              unexpose: (port) => {
+                setPorts((current) =>
+                  current.filter((item) => item.port !== port),
+                );
+                return true as const;
+              },
             },
             processes: {
-              items: live ? processes : null,
+              items: processes,
               loading: false,
               error: null,
-              stop: live
-                ? (id) => {
-                    setProcesses((current) =>
-                      current.map((process) =>
-                        process.id === id
-                          ? {
-                              ...process,
-                              state: "exited",
-                              exitCode: 143,
-                              endedAt: 3,
-                            }
-                          : process,
-                      ),
-                    );
-                    return Promise.resolve();
-                  }
-                : undefined,
+              start: ({ command, cwd }) => {
+                const id = `proc-${String(processes.length + 1)}`;
+                setProcesses((current) => [
+                  {
+                    port: null,
+                    id,
+                    command,
+                    cwd: cwd ?? "/workspace",
+                    startedAt: Date.now(),
+                    state: "running",
+                    exitCode: null,
+                    sync: "synced",
+                    endedAt: null,
+                    endedReason: null,
+                  },
+                  ...current,
+                ]);
+                setSelectedOutput(id);
+                return true as const;
+              },
+              stop: (id) => {
+                setProcesses((current) =>
+                  current.map((process) =>
+                    process.id === id
+                      ? {
+                          ...process,
+                          state: "exited" as const,
+                          exitCode: 143,
+                          endedAt: Date.now(),
+                        }
+                      : process,
+                  ),
+                );
+              },
+              output: {
+                processId: selectedOutput,
+                data: selectedProcess
+                  ? {
+                      process: selectedProcess,
+                      lines: output.get(selectedProcess.id) ?? [],
+                      truncated: false,
+                    }
+                  : null,
+                loading: false,
+                failed: false,
+                retry: () => undefined,
+                select: setSelectedOutput,
+              },
             },
           }}
         >
-          <ShedWorkspaceView app={fixture.app} computerId={computerId} />
+          <ShedWorkspaceView
+            app={fixture.app}
+            computerId={selected ? "Workbench" : null}
+          />
         </ShedDataContext.Provider>
       </div>
-    </div>
+    </QueryClientProvider>
   );
 }
 
-export const Workspace = () => <Workbench />;
-export const ExposedPorts = () => <Workbench />;
-/** Stop a port with an undo window or hold to stop a process. */
-export const LiveStops = () => <Workbench live />;
-export const Tile = () => <Workbench tile />;
-export const Narrow = () => <Workbench narrow />;
+/** One running Computer: its preview over the terminal drawer. */
+export const ComputerPage = () => <Workbench />;
+/** Nothing exposed yet: one quiet line and the way to expose a port. */
+export const NothingToPreview = () => <Workbench ports={false} />;
+export const Sleeping = () => (
+  <Workbench
+    runtime={{
+      state: "sleeping",
+      reason: "The Computer slept because it was idle.",
+    }}
+  />
+);
+export const Starting = () => <Workbench runtime={{ state: "starting" }} />;
+export const Queued = () => (
+  <Workbench runtime={{ state: "queued", position: 2 }} />
+);
+export const StartFailed = () => (
+  <Workbench
+    runtime={{
+      state: "start_failed",
+      reason:
+        "The host could not reserve enough memory to start this Computer.",
+    }}
+  />
+);
+/** The terminal well keeps its place and offers Retry; a toast says what happened. */
+export const TerminalFailed = () => <Workbench terminalState="failed" />;
+export const TerminalConnecting = () => (
+  <Workbench terminalState="connecting" />
+);
+/** `oyster try`: a local host that runs one command at a time, no terminal. */
+export const OysterTry = () => <Workbench execOnly runtime={null} />;
+export const TerminalUnavailable = () => <Workbench terminal={false} />;
+export const NoComputerSelected = () => <Workbench selected={false} />;
 export const NoComputer = () => (
   <div className="h-dvh w-full">
     <NoTeamComputersState onAllowAccess={() => undefined} />
   </div>
 );
-export const TerminalUnavailable = () => <Workbench terminal={false} />;
-
-export const TerminalConnecting = () => (
-  <Workbench terminalState="connecting" />
-);
-export const TerminalFailed = () => <Workbench terminalState="failed" />;
-export const TerminalClosed = () => <Workbench terminalState="closed" />;
 
 /** Controlled presentation ports: canned command output, no Computer. */
 export const Light = () => {

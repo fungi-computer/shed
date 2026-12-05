@@ -21,13 +21,17 @@ export function ShellPanel({
   screen,
   onStatusChange,
   openRuntimeSetup,
+  commandRequest,
 }: {
+  commandRequest?: Readonly<{ id: number; command: string }> | null;
   app: Pick<AppRoot, "capabilities">;
   computerId: string;
   screen?: ReactNode;
   onStatusChange?: (status: {
     name: string | null;
     state: TerminalState;
+    /** Seconds the Computer had been up when the terminal opened. */
+    uptimeSeconds: number | null;
   }) => void;
   openRuntimeSetup?: () => Promise<"opened" | "unavailable">;
 }) {
@@ -36,7 +40,11 @@ export function ShellPanel({
 
   const handleTerminalStatus = useCallback(
     (status: TerminalStatus) => {
-      onStatusChange?.({ name: status.name, state: status.state });
+      onStatusChange?.({
+        name: status.name,
+        state: status.state,
+        uptimeSeconds: status.information?.uptimeSeconds ?? null,
+      });
       setHasInformation(status.information !== null);
       setTerminalState(status.state);
     },
@@ -67,6 +75,7 @@ export function ShellPanel({
       light={light}
       onStatusChange={handleTerminalStatus}
       openRuntimeSetup={openRuntimeSetup}
+      commandRequest={commandRequest}
     />
   );
 }

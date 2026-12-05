@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Field Notes</title>
+    <!-- Someone else's web app, served by a Computer: the Shed preview fixture. -->
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        grid-template-columns: minmax(180px, 280px) 1fr;
+        background: #ffffff;
+        color: #1f2328;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      aside {
+        padding: 24px 12px;
+      }
+      h1 {
+        margin: 0 12px 16px;
+        font-size: 18px;
+      }
+      ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        padding: 8px 12px;
+        border-radius: 6px;
+      }
+      li[aria-current] {
+        background: #d8f1ec;
+        font-weight: 600;
+      }
+      article {
+        padding: 32px 40px;
+      }
+      h2 {
+        margin: 0 0 12px;
+        font-size: 26px;
+      }
+      p {
+        margin: 0 0 12px;
+        max-width: 60ch;
+      }
+      .swatches {
+        display: flex;
+        gap: 10px;
+        margin-top: 20px;
+      }
+      .swatches span {
+        width: 44px;
+        height: 44px;
+        border-radius: 6px;
+      }
+      @media (max-width: 560px) {
+        body {
+          grid-template-columns: 1fr;
+        }
+        article {
+          padding: 16px 24px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <h1>Field Notes</h1>
+      <ul>
+        <li>Moss on north walls</li>
+        <li>Lichen survey, Oct 30</li>
+        <li aria-current="page">Spore print colours</li>
+        <li>Trail 4 culverts</li>
+      </ul>
+    </aside>
+    <article>
+      <h2>Spore print colours</h2>
+      <p>Five spore prints from the trail, from pale cream to deep brown.</p>
+      <p>Compare the colours in daylight before adding the next sample.</p>
+      <div class="swatches" aria-label="Spore print colours">
+        <span style="background: #f6e7cf"></span>
+        <span style="background: #c9a27a"></span>
+        <span style="background: #a8673d"></span>
+        <span style="background: #6b3e22"></span>
+        <span style="background: #cdb4dc"></span>
+      </div>
+    </article>
+  </body>
+</html>

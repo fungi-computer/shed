@@ -1,0 +1,390 @@
+import { highlightToHtml } from "@fungi.computer/caps/lib/tanstack-highlight";
+import type { AppRoot } from "@fungi.computer/agar";
+import {
+  listComputerFiles,
+  readComputerFile,
+  type ComputerListing,
+} from "@fungi.computer/agar/computer";
+import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
+import { Button } from "@fungi.computer/caps/components/button";
+import { IconButton } from "@fungi.computer/caps/components/icon-button";
+import { toast } from "@fungi.computer/caps/components/toaster";
+import { cn } from "@fungi.computer/caps/lib/cn";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  File,
+  Folder,
+  RefreshCw,
+  Terminal,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { reportCatchFailure } from "../failure.js";
+import { formatDuration } from "./computer-model.js";
+import { PreviewNote } from "./preview-pane.js";
+
+/** Where a Computer's own files start. */
+const workspaceRoot = "/workspace";
+const PAGE = 256;
+/** The host reads at most this much of one file. */
+const READ_LIMIT_BYTES = 128 * 1024;
+
+type Entry = ComputerListing["entries"][number];
+
+/** One Computer's file reads share a prefix, so Refresh drops them together. */
+const fileKeys = {
+  all: (computerId: string) => ["shed-files", computerId] as const,
+  folder: (computerId: string, path: string, limit: number) =>
+    [...fileKeys.all(computerId), "folder", path, limit] as const,
+  file: (computerId: string, path: string, modifiedAt: number) =>
+    [...fileKeys.all(computerId), "file", path, modifiedAt] as const,
+};
+
+function join(directory: string, name: string) {
+  return directory.endsWith("/")
+    ? `${directory}${name}`
+    : `${directory}/${name}`;
+}
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${String(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * The Computer's files, read-only: a tree that loads each folder when it
+ * opens, and the chosen file with line numbers in one dark well.
+ */
+export function FilesTab({
+  app,
+  computerId,
+  onOpenInTerminal,
+}: {
+  onOpenInTerminal?: (directory: string) => void;
+  app: Pick<AppRoot, "capabilities">;
+  computerId: string;
+}) {
+  const client = useQueryClient();
+  const [open, setOpen] = useState<ReadonlySet<string>>(
+    () => new Set([workspaceRoot]),
+  );
+  const [selected, setSelected] = useState<Readonly<{
+    path: string;
+    entry: Entry;
+  }> | null>(null);
+  const toggle = (path: string) => {
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  };
+  return (
+    <div className="@container h-full min-h-0 px-xl pb-lg">
+      <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)] gap-xl @3xl:grid-cols-[280px_minmax(0,1fr)]">
+        <div className="flex min-h-0 flex-col overflow-auto">
+          <div className="flex h-8 items-center gap-sm px-xs">
+            <span className="min-w-0 flex-1 truncate font-mono text-xs text-(--stipe-fg-muted)">
+              {workspaceRoot}
+            </span>
+            <IconButton
+              aria-label="Refresh files"
+              title="Refresh files"
+              icon={<RefreshCw />}
+              onClick={() => {
+                void client.invalidateQueries({
+                  queryKey: fileKeys.all(computerId),
+                });
+              }}
+            />
+          </div>
+          <FolderListing
+            app={app}
+            computerId={computerId}
+            path={workspaceRoot}
+            depth={0}
+            open={open}
+            selected={selected?.path ?? null}
+            onToggle={toggle}
+            onSelect={(path, entry) => {
+              setSelected({ path, entry });
+            }}
+          />
+        </div>
+        {selected ? (
+          <FileView
+            app={app}
+            computerId={computerId}
+            path={selected.path}
+            entry={selected.entry}
+            onOpenInTerminal={onOpenInTerminal}
+          />
+        ) : (
+          <div className="hidden place-items-center @3xl:grid">
+            <PreviewNote title="Choose a file">
+              Files open here to read. Edit them in the terminal or an App.
+            </PreviewNote>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FolderListing({
+  app,
+  computerId,
+  path,
+  depth,
+  open,
+  selected,
+  onToggle,
+  onSelect,
+}: {
+  app: Pick<AppRoot, "capabilities">;
+  computerId: string;
+  path: string;
+  depth: number;
+  open: ReadonlySet<string>;
+  selected: string | null;
+  onToggle: (path: string) => void;
+  onSelect: (path: string, entry: Entry) => void;
+}) {
+  const [limit, setLimit] = useState(PAGE);
+  const listing = useQuery({
+    queryKey: fileKeys.folder(computerId, path, limit),
+    queryFn: () =>
+      listComputerFiles(app.capabilities, { path, limit, offset: 0 }),
+  });
+  useEffect(() => {
+    if (listing.isError)
+      reportCatchFailure("Could not list this folder", listing.error);
+  }, [listing.isError, listing.error]);
+  if (listing.isPending)
+    return (
+      <p
+        className="m-0 py-xs font-mono text-xs text-(--stipe-fg-muted)"
+        style={{ paddingLeft: `${String(depth * 16 + 28)}px` }}
+      >
+        Loading…
+      </p>
+    );
+  if (listing.isError)
+    return (
+      <Button
+        size="xs"
+        variant="link"
+        style={{ marginLeft: `${String(depth * 16 + 24)}px` }}
+        onClick={() => void listing.refetch()}
+      >
+        Try again
+      </Button>
+    );
+  const entries = [...listing.data.entries].sort(
+    (a, b) =>
+      Number(b.type === "directory") - Number(a.type === "directory") ||
+      a.name.localeCompare(b.name),
+  );
+  return (
+    <ul
+      className="m-0 list-none p-0"
+      aria-label={depth === 0 ? "Files" : undefined}
+    >
+      {entries.map((entry) => {
+        const entryPath = join(path, entry.name);
+        const directory = entry.type === "directory";
+        const expanded = directory && open.has(entryPath);
+        return (
+          <li key={entry.name}>
+            <button
+              type="button"
+              aria-expanded={directory ? expanded : undefined}
+              aria-current={entryPath === selected ? "true" : undefined}
+              data-file-path={entryPath}
+              className={cn(
+                "flex h-7 w-full items-center gap-xs rounded-field border-l-2 border-transparent pr-sm text-left font-mono text-xs hover:bg-base-200/70",
+                entryPath === selected && "border-secondary bg-base-200/70",
+              )}
+              style={{ paddingLeft: `${String(depth * 16 + 4)}px` }}
+              onClick={() => {
+                if (directory) onToggle(entryPath);
+                else onSelect(entryPath, entry);
+              }}
+            >
+              <span className="flex w-4 shrink-0 justify-center text-(--stipe-fg-muted)">
+                {directory ? (
+                  expanded ? (
+                    <ChevronDown aria-hidden="true" className="size-3.5" />
+                  ) : (
+                    <ChevronRight aria-hidden="true" className="size-3.5" />
+                  )
+                ) : null}
+              </span>
+              {directory ? (
+                <Folder
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-(--stipe-fg-muted)"
+                />
+              ) : (
+                <File
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-(--stipe-fg-muted)"
+                />
+              )}
+              <span className="truncate">
+                {entry.name}
+                {directory ? "/" : ""}
+              </span>
+            </button>
+            {expanded ? (
+              <FolderListing
+                app={app}
+                computerId={computerId}
+                path={entryPath}
+                depth={depth + 1}
+                open={open}
+                selected={selected}
+                onToggle={onToggle}
+                onSelect={onSelect}
+              />
+            ) : null}
+          </li>
+        );
+      })}
+      {listing.data.nextOffset !== null ? (
+        <li>
+          <Button
+            size="xs"
+            variant="link"
+            style={{ marginLeft: `${String(depth * 16 + 24)}px` }}
+            onClick={() => {
+              setLimit((value) => value + PAGE);
+            }}
+          >
+            Show more
+          </Button>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+function FileView({
+  app,
+  computerId,
+  path,
+  entry,
+  onOpenInTerminal,
+}: {
+  onOpenInTerminal?: (directory: string) => void;
+  app: Pick<AppRoot, "capabilities">;
+  computerId: string;
+  path: string;
+  entry: Entry;
+}) {
+  const tooLarge = entry.size > READ_LIMIT_BYTES;
+  const file = useQuery({
+    queryKey: fileKeys.file(computerId, path, entry.modifiedAt),
+    enabled: !tooLarge,
+    queryFn: async ({ signal }) => {
+      const text = await (
+        await readComputerFile(app.capabilities, { path }, { signal })
+      ).text();
+      return text.includes("\u0000") ? null : text;
+    },
+  });
+  useEffect(() => {
+    if (file.isError)
+      reportCatchFailure("Could not read this file", file.error);
+  }, [file.isError, file.error]);
+  const source = file.data?.replace(/\n$/u, "");
+  const lines = source === undefined ? null : source.split("\n");
+  const modified = formatDuration((Date.now() - entry.modifiedAt) / 1000);
+  return (
+    <section aria-label={path} className="flex min-h-0 min-w-0 flex-col gap-sm">
+      <div className="flex h-8 shrink-0 items-center gap-md">
+        <span className="min-w-0 truncate font-mono text-sm">
+          {path.startsWith(`${workspaceRoot}/`)
+            ? path.slice(workspaceRoot.length + 1)
+            : path}
+        </span>
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-(--stipe-fg-muted)">
+          {[
+            lines ? `${String(lines.length)} lines` : null,
+            formatBytes(entry.size),
+            `modified ${modified} ago`,
+          ]
+            .filter((part) => part !== null)
+            .join(" · ")}
+        </span>
+        {onOpenInTerminal ? (
+          <IconButton
+            aria-label="Open in terminal"
+            title="Open in terminal"
+            icon={<Terminal />}
+            onClick={() => {
+              onOpenInTerminal(path.slice(0, path.lastIndexOf("/")) || "/");
+            }}
+          />
+        ) : null}
+        <IconButton
+          aria-label="Copy path"
+          title="Copy path"
+          icon={<Copy />}
+          onClick={() => {
+            void navigator.clipboard.writeText(path).then(
+              () => {
+                toast.success("Copied the path", { id: "path-copied" });
+              },
+              (cause: unknown) => {
+                reportCatchFailure("Could not copy the path", cause);
+              },
+            );
+          }}
+        />
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto rounded-box border border-base-300 bg-base-300 shed-code-well">
+        {tooLarge ? (
+          <p className="m-0 p-md text-sm text-(--stipe-fg-muted)">
+            This file is too large to read here. Open it in the terminal.
+          </p>
+        ) : file.isPending ? (
+          <LoadingState size="sm" message="Reading file" framed={false} />
+        ) : file.data === null ? (
+          <p className="m-0 p-md text-sm text-(--stipe-fg-muted)">
+            This file isn't text.
+          </p>
+        ) : lines ? (
+          <div className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-md p-md font-mono text-xs leading-5">
+            <span
+              aria-hidden="true"
+              className="whitespace-pre select-none text-right text-(--stipe-fg-muted)"
+            >
+              {lines.map((_, index) => `${String(index + 1)}\n`).join("")}
+            </span>
+            <div
+              className="shed-file-source [&_pre]:m-0 [&_pre]:bg-transparent [&_pre]:p-0 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:leading-5"
+              dangerouslySetInnerHTML={{
+                __html: highlightToHtml(source ?? "", path.split(".").at(-1)),
+              }}
+            />
+          </div>
+        ) : (
+          <div className="grid place-items-center p-lg">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void file.refetch()}
+            >
+              Read the file again
+            </Button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

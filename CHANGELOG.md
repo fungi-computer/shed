@@ -1,5 +1,77 @@
 # @fungi.computer/shed
 
+## 0.12.0
+
+### Minor Changes
+
+- Changes since 0.11.38:
+
+  - fix(shed): reserve rail space for the complete state word
+  - fix(shed): retain runtime reasons and prove the complete rail page
+  - fix(shed): use the current preview contract in the Team rail
+  - fix(shed): say the queue position once
+  - fix(shed): keep Wake and Start again beside the name on a phone
+  - feat(shed): say why a Computer has nothing to preview
+  - fix(shed): open folders without disturbing foreground programs
+  - fix(shed): persist directory actions in the live terminal session
+  - fix(shed): open file folders in the terminal and highlight source
+  - fix(shed): keep file failure causes clear
+  - feat(shed): frame the file view like the other windows
+  - fix(shed): keep the workspace root private to the Files tab
+  - fix(shed): keep the file view inside a phone screen
+  - feat(shed): browse a Computer's files read-only
+  - fix(shed): use Caps keycaps for the phone terminal row
+  - fix(shed): finish Computer page feedback and phone controls
+  - fix(shed): keep process rows within the compact row height
+  - fix(shed): preserve typed causes without duplicate refresh toasts
+  - fix(shed): answer round-12 notes on the phone and in the hint
+  - fix(shed): answer round-11 findings when the host loses track
+  - fix(shed): wrap a command row's time and actions as one group
+  - fix(shed): answer the round 9–10 first-run notes
+  - fix(shed): name the command tap for what it does, and give rows room
+  - fix(shed): keep palette commands registered across the workspace remount
+  - fix(shed): answer round-7 first-run findings
+  - fix(shed): answer round-6 first-run findings
+  - fix(shed): say when a command's state can't be confirmed
+  - fix(shed): answer round-4 first-run findings
+  - fix(shed): name the menu check the linter can follow
+  - fix(shed): let a lone command runner be the page, not a card in it
+  - fix(shed): answer round-2 first-run findings in the command runner
+  - fix(shed): keep command rows inside a phone-width runner
+  - fix(shed): give an exec-only Computer the whole page to the command runner
+  - fix(shed): set the terminal in a well one step off the page
+  - fix(shed): show the process row menu on a phone
+  - feat(shed): keep the preview frame when there is nothing to show
+  - feat(shed): frame the preview and terminal as windows
+  - fix(shed): keep the port label helper private
+  - fix(shed): center the terminal failure as a quiet hint
+  - fix(shed): quiet the Computer page chrome
+  - feat(shed): replace the trays with the Computer page
+  - fix(shed): match dialog proof toast placement to the app
+  - fix(shed): name the cause when creating a Computer fails
+  - fix(shed): share the size helpers with the New Computer dialog
+  - feat(shed): part the New Computer sections with hairlines
+  - feat(shed): add the New Computer dialog
+  - fix(shed): export size fixtures with their first consumer
+  - fix(shed): include phone row dividers in the density limit
+  - fix(shed): keep phone fleet rows within 32 pixels
+  - fix(shed): keep fleet table rows within 32 pixels
+  - fix(shed): keep Computer menu failure causes clear
+  - feat(shed): give the Computers list one bordered surface
+  - fix(shed): keep the list filter type private
+  - fix(shed): keep the Computers header on one line
+  - feat(shed): add the Computers list
+  - fix(shed): keep the size helpers private until a caller needs them
+  - fix(shed): say a Computer's uptime once
+  - feat(shed): add shared Computer state and facts parts
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/agar@0.34.0
+  - @fungi.computer/agar-browser@0.0.2
+  - @fungi.computer/braid@0.6.37
+
 ## 0.11.38
 
 ### Patch Changes

@@ -11,3 +11,37 @@
 .shed-workspace:has([role="separator"]:active) iframe {
   pointer-events: none;
 }
+
+.shed-terminal-control > .caps-keycap-led {
+  position: static;
+  flex-shrink: 0;
+}
+
+.shed-file-source .th-keyword {
+  color: color-mix(
+    in oklch,
+    var(--color-secondary) 40%,
+    var(--color-base-content)
+  );
+}
+.shed-file-source .th-string {
+  color: color-mix(
+    in oklch,
+    var(--color-success) 40%,
+    var(--color-base-content)
+  );
+}
+.shed-file-source .th-number {
+  color: color-mix(
+    in oklch,
+    var(--color-warning) 40%,
+    var(--color-base-content)
+  );
+}
+.shed-file-source .th-comment {
+  color: var(--stipe-fg-muted);
+}
+
+.shed-file-source pre {
+  background: transparent;
+}

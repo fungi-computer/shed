@@ -1,3 +1,4 @@
+import { KeycapButton } from "@fungi.computer/caps/components/keycap";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import { reportCaughtError, reportCatchFailure } from "./failure.js";
 import type { AppRoot } from "@fungi.computer/agar";
@@ -79,7 +80,9 @@ export function TerminalPanel({
   onStatusChange,
   onTerminalReady,
   openRuntimeSetup,
+  commandRequest,
 }: {
+  commandRequest?: Readonly<{ id: number; command: string }> | null;
   app: Pick<AppRoot, "capabilities">;
   computerId: string;
   screen?: ReactNode;
@@ -152,6 +155,34 @@ export function TerminalPanel({
   const lightRef = useRef(light);
   lightRef.current = light;
   const lightInputRef = useRef<LightInput | null>(null);
+  const control = useRef(false);
+  const [controlActive, setControlActive] = useState(false);
+  const sendKey = useCallback((key: string, text: string, ctrl = false) => {
+    control.current = false;
+    setControlActive(false);
+    const handled = lightInputRef.current?.key({
+      key,
+      ctrlKey: ctrl,
+      altKey: false,
+      metaKey: false,
+      shiftKey: false,
+      isComposing: false,
+    });
+    if (!handled) {
+      const bytes =
+        ctrl && /^[a-z]$/i.test(key)
+          ? String.fromCharCode(key.toUpperCase().charCodeAt(0) - 64)
+          : text;
+      if (!lightInputRef.current?.input(bytes)) {
+        void writerRef.current
+          ?.write(new TextEncoder().encode(bytes))
+          .catch((cause: unknown) => {
+            reportCatchFailure("Could not send terminal input", cause);
+          });
+      }
+    }
+    terminalRef.current?.focus();
+  }, []);
   const [view, setView] = useState<LightView>(IDLE_VIEW);
   // Rows keep their ids as the log is capped, so assistive technology hears
   // only appended rows, never a re-render of every row.
@@ -299,6 +330,10 @@ export function TerminalPanel({
         case "insertText":
           if (!event.data) return;
           event.preventDefault();
+          if (control.current) {
+            sendKey(event.data, event.data, true);
+            break;
+          }
           if (!light?.input(event.data)) send(event.data);
           break;
         default:
@@ -322,7 +357,17 @@ export function TerminalPanel({
         const createTerminal = (themeName: string, size?: TerminalSize) => {
           terminalRef.current?.dispose();
           host.replaceChildren();
-          const theme = terminalPalette(themeName);
+          // The terminal sits in a well one step off the page, so it reads as
+          // its own window in light themes too. Tokens are hex in the themes
+          // that set them; anything else keeps the palette's own background.
+          const palette = terminalPalette(themeName);
+          const well = getComputedStyle(themeRoot)
+            .getPropertyValue("--color-base-200")
+            .trim();
+          const theme =
+            palette && well.startsWith("#")
+              ? { ...palette, background: well }
+              : palette;
           const terminal = new Terminal({
             ghostty,
             cursorBlink: true,
@@ -348,9 +393,17 @@ export function TerminalPanel({
                 else reportCatchFailure("The terminal operation failed", cause);
               });
           });
-          terminal.attachCustomKeyEventHandler(
-            (event) => lightInputRef.current?.key(event) ?? false,
-          );
+          terminal.attachCustomKeyEventHandler((event) => {
+            if (
+              control.current &&
+              event.key.length === 1 &&
+              !event.isComposing
+            ) {
+              sendKey(event.key, event.key, true);
+              return true;
+            }
+            return lightInputRef.current?.key(event) ?? false;
+          });
           // Ghostty may reuse WASM storage; clear it before replaying history.
           terminal.write("\x1b[2J\x1b[3J\x1b[H");
           for (const chunk of outputHistory.current) terminal.write(chunk);
@@ -427,7 +480,7 @@ export function TerminalPanel({
       terminalRef.current = null;
       fitRef.current = null;
     };
-  }, [displayRetry]);
+  }, [displayRetry, sendKey]);
 
   // Agar owns the authenticated bridge and reconnect lifecycle. Shed owns one
   // terminal session handle and closes it when this Computer/window changes.
@@ -650,6 +703,40 @@ export function TerminalPanel({
     };
   }, [Boolean(screen)]);
 
+  const handledCommand = useRef<number | null>(null);
+  useEffect(() => {
+    if (!commandRequest || handledCommand.current === commandRequest.id) return;
+    handledCommand.current = commandRequest.id;
+    if (
+      !hasLight ||
+      view.phase !== "idle" ||
+      state !== "open" ||
+      writerRef.current === null ||
+      lightInputRef.current === null
+    ) {
+      const command = commandRequest.command;
+      toast.info(`Run ${command} in the terminal.`, {
+        action: {
+          label: "Copy command",
+          onClick: () => {
+            void navigator.clipboard
+              .writeText(command)
+              .catch((cause: unknown) => {
+                reportCatchFailure("Could not copy the command", cause);
+              });
+          },
+        },
+      });
+      return;
+    }
+    sendKey("e", "\x05", true);
+    sendKey("u", "\x15", true);
+    // Only the light shell's own idle prompt can safely accept input.
+    // Escalate so the directory change persists in the PTY.
+    lightInputRef.current.input(`full ${commandRequest.command}`);
+    sendKey("Enter", "\r");
+  }, [commandRequest, state, view.phase, hasLight, sendKey]);
+
   const lightPhase = view.phase === "idle" ? "light" : view.phase;
   return (
     <div
@@ -657,6 +744,50 @@ export function TerminalPanel({
       data-shell-state={hasLight ? lightPhase : undefined}
       data-route={hasLight ? view.route : undefined}
     >
+      <div
+        aria-label="Terminal keys"
+        className="hidden shrink-0 items-center gap-xs px-sm py-xs max-sm:flex"
+      >
+        <KeycapButton
+          density="compact"
+          label="Ctrl"
+          className="shed-terminal-control"
+          pressed={controlActive}
+          disabled={state !== "open"}
+          onPointerDown={(event) => {
+            event.preventDefault();
+          }}
+          onClick={() => {
+            control.current = !control.current;
+            setControlActive(control.current);
+            terminalRef.current?.focus();
+          }}
+        />
+        {(
+          [
+            ["Tab", "Tab", "\t"],
+            ["Esc", "Escape", "\x1b"],
+            ["↑", "ArrowUp", "\x1b[A"],
+            ["↓", "ArrowDown", "\x1b[B"],
+            ["|", "|", "|"],
+            ["~", "~", "~"],
+          ] as const
+        ).map(([label, key, text]) => (
+          <KeycapButton
+            key={key}
+            density="compact"
+            label={label}
+            aria-label={`Terminal ${key}`}
+            disabled={state !== "open"}
+            onPointerDown={(event) => {
+              event.preventDefault();
+            }}
+            onClick={() => {
+              sendKey(key, text, control.current);
+            }}
+          />
+        ))}
+      </div>
       <Screen className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <div ref={paneRef} className="relative min-h-0 flex-1 overflow-hidden">
           <div
@@ -711,7 +842,7 @@ export function TerminalPanel({
         <div className="absolute inset-0 flex overflow-auto bg-base-200 p-4">
           <EmptyState
             className="m-auto max-w-[28rem]"
-            variant="panel"
+            variant="hint"
             title="Terminal could not connect"
             description="Retry the connection, or open Computer settings to check the runtime."
             primaryAction={{
