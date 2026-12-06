@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import { AppError } from "@fungi.computer/agar";
+import { toast } from "@fungi.computer/caps/components/toaster";
+import { useEffect, useState } from "react";
 import {
   computerInstrumentControl,
   computerInstrumentRead,
@@ -21,8 +23,13 @@ import { reportCatchFailure } from "../failure.js";
  * host reports them, with the start and internet controls it allows. A host
  * without the instrument leaves `snapshot` null and the page shows less.
  */
+/** The header's cost today moves slowly; the open Usage tab reads twice as often. */
+const FACTS_POLL_MS = 60_000;
+const USAGE_POLL_MS = 30_000;
+
 export function useComputerInstrument(app: QueryApp | null, visible: boolean) {
   const client = useQueryClient();
+  const [usageOpen, setUsageOpen] = useState(false);
   const readable =
     app?.context.get().computerId != null &&
     app.capabilities.has(computerInstrumentRead);
@@ -53,7 +60,11 @@ export function useComputerInstrument(app: QueryApp | null, visible: boolean) {
       },
     ),
     enabled: readable,
-    refetchInterval: visible ? 30_000 : false,
+    refetchInterval: visible
+      ? usageOpen
+        ? USAGE_POLL_MS
+        : FACTS_POLL_MS
+      : false,
   });
   useEffect(() => {
     if (query.isError)
@@ -70,7 +81,13 @@ export function useComputerInstrument(app: QueryApp | null, visible: boolean) {
       return stopInstrumentComputer(app.capabilities);
     },
     onError: (cause) => {
-      reportCatchFailure("Could not stop this Computer", cause);
+      // A member who may not Stop gets a plain reason, not the App-permission copy.
+      if (cause instanceof AppError && cause.code === "CAPABILITY_DENIED")
+        toast.error("You don't have permission to stop this Computer.", {
+          id: "computer-stop-denied",
+          closeButton: true,
+        });
+      else reportCatchFailure("Could not stop this Computer", cause);
     },
     onSettled: async () => {
       await Promise.all([
@@ -107,6 +124,7 @@ export function useComputerInstrument(app: QueryApp | null, visible: boolean) {
   return {
     snapshot: readable ? (query.data ?? null) : null,
     usageAvailable: readable,
+    watchUsage: setUsageOpen,
     usage: usage.data ?? null,
     usageLoading: usage.isPending,
     usageFailed: usage.isError,

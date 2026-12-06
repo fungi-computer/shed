@@ -1,5 +1,23 @@
 # @fungi.computer/shed
 
+## 0.14.0
+
+### Minor Changes
+
+- Changes since 0.13.2:
+
+  - fix(shed): wrap the phone facts line and update the metered price proof
+  - fix(shed): gate New Computer as its own App permission
+  - feat(shed): compact Computer page and add New Computer
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/agar@0.36.0
+  - @fungi.computer/agar-browser@0.1.1
+  - @fungi.computer/braid@0.6.41
+  - @fungi.computer/computer-contract@0.6.25
+
 ## 0.13.2
 
 ### Patch Changes

@@ -12,6 +12,20 @@ import { ShellPanel } from "../src/light-shell/shell-panel.js";
 import { NoTeamComputersState, ShedWorkspaceView } from "../src/shed-app.js";
 import { ShedDataContext } from "../src/shed-data.js";
 import { createShedFixture } from "./fixtures.js";
+import { sizes } from "./redesign-fixtures.js";
+
+const createOffer = {
+  sizes: Object.values(sizes),
+  run: () =>
+    Promise.resolve({
+      kind: "created" as const,
+      computer: {
+        computerId: "cmp_new",
+        name: "field-notes-2",
+        size: "default" as const,
+      },
+    }),
+};
 
 export default { title: "Shed" } satisfies StoryDefault;
 
@@ -131,6 +145,8 @@ export function Workbench({
   execOnly = false,
   selected = true,
   ports: portsShown = true,
+  bare = false,
+  canCreate = false,
 }: {
   runtime?: ComputerRuntimeState | null;
   name?: string;
@@ -141,6 +157,10 @@ export function Workbench({
   execOnly?: boolean;
   selected?: boolean;
   ports?: boolean;
+  /** A Computer whose window may run commands but reads no details: no facts, no Usage, no previews. */
+  bare?: boolean;
+  /** A member the host lets create Computers: the header offers New Computer. */
+  canCreate?: boolean;
 }) {
   const [now] = useState(() => Date.now());
   const [client] = useState(createQueryClient);
@@ -197,10 +217,17 @@ export function Workbench({
         <Toaster position="bottom-right" />
         <ShedDataContext.Provider
           value={{
-            computer:
-              runtime === null
+            computer: bare
+              ? {
+                  snapshot: null,
+                  start: null,
+                  setInternet: null,
+                  create: canCreate ? createOffer : null,
+                }
+              : runtime === null
                 ? undefined
                 : {
+                    create: canCreate ? createOffer : null,
                     snapshot: { ...snapshot(runtime), name },
                     start: { run: () => undefined, pending: false },
                     stop: { run: () => undefined, pending: false },
@@ -225,7 +252,11 @@ export function Workbench({
                     setInternet: () => undefined,
                   },
             ports: {
-              status: selected ? "loaded" : "unavailable",
+              status: bare
+                ? "not-configured"
+                : selected
+                  ? "loaded"
+                  : "unavailable",
               items: ports,
               expose: (port) => {
                 setPorts((current) => [
@@ -312,6 +343,12 @@ export function Workbench({
 
 /** One running Computer: its preview over the terminal drawer. */
 export const ComputerPage = () => <Workbench />;
+/** A Home Computer whose window may run commands but not read its details. */
+export const HomeComputer = () => (
+  <Workbench bare name="liminal-horizon" runtime={null} />
+);
+/** A member the host lets create Computers sees New Computer in the header. */
+export const WithNewComputer = () => <Workbench canCreate />;
 /** Nothing exposed yet: one quiet line and the way to expose a port. */
 export const NothingToPreview = () => <Workbench ports={false} />;
 export const Sleeping = () => (

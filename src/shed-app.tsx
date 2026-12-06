@@ -9,6 +9,7 @@ import {
 import { useStore } from "@fungi.computer/agar/react";
 import type { WhistleCommand } from "@fungi.computer/whistle";
 import {
+  computerInstrumentRead,
   computerList,
   computerTerminal,
   computerProcessSchema,
@@ -33,12 +34,15 @@ import { PortsTab } from "./computers/ports-tab.js";
 import { ProcessesTab } from "./computers/processes-tab.js";
 import { RuntimeNote } from "./computers/runtime-notes.js";
 import {
+  coefficientToUsd,
   formatDuration,
   formatHourly,
   formatRecordedCost,
 } from "./computers/computer-model.js";
 import { PreviewPane, type PreviewPort } from "./computers/preview-pane.js";
 import { useComputerInstrument } from "./computers/use-computer-instrument.js";
+import { useComputerCreate } from "./computers/use-computer-create.js";
+import { NewComputerDialog } from "./computers/new-computer-dialog.js";
 
 const readProcessId = Schema.decodeUnknownOption(
   computerProcessSchema.fields.id,
@@ -109,7 +113,10 @@ export function ShedApp({ app }: { app: ConnectedApp | null }) {
 
 function requestComputerAccess(app: ShedAppConnection) {
   void app.ui
-    .requestAppPermissions({ computers: ["computer.execute"] })
+    .requestAppPermissions({
+      // Details and Usage read through computer.list, Files through readFile.
+      computers: ["computer.list", "computer.readFile", "computer.execute"],
+    })
     .catch((cause: unknown) => {
       reportCatchFailure("Could not open App permissions", cause);
       return undefined;
@@ -149,7 +156,9 @@ function ShedWorkspace({
   const refreshProcesses = useCallback(async () => {
     await processQuery.refetch();
   }, [processQuery.refetch]);
-  const computer = useComputerInstrument(app, visible);
+  const instrument = useComputerInstrument(app, visible);
+  const create = useComputerCreate(app);
+  const computer = { ...instrument, create };
   // The palette has no view of its own, so each refresh answers with a toast
   // that says what it found, never a bare success, and never throws back at
   // the host. A palette run can arrive before Shed has its Computer.
@@ -344,6 +353,16 @@ const backendLabels = {
   string
 >;
 
+const sizeLabels = {
+  small: "Small",
+  default: "Default",
+  large: "Large",
+  "standard-4": "Standard 4",
+} satisfies Record<
+  NonNullable<ComputerInstrumentSnapshot["size"]>["id"],
+  string
+>;
+
 /** The facts the host reports for this Computer: where it runs and how long it has been up. */
 function hostFacts(
   snapshot: ComputerInstrumentSnapshot | null,
@@ -359,18 +378,14 @@ function hostFacts(
       : rates.map((rate) =>
           rate.hourlyCoefficient === 0
             ? "local, not billed"
-            : `${rates.length > 1 ? `${backendLabels[rate.kind]} ` : ""}${formatHourly(rate.hourlyCoefficient / 100_000)}`,
+            : `${rates.length > 1 ? `${backendLabels[rate.kind]} ` : ""}${formatHourly(coefficientToUsd(rate.hourlyCoefficient))}`,
         );
   return [
     backend ? backendLabels[backend.kind] : null,
     backend?.folderLabel ?? null,
     uptimeSeconds === null ? null : `up ${formatDuration(uptimeSeconds)}`,
     snapshot?.internet?.effective === false ? "internet off" : null,
-    snapshot?.size
-      ? snapshot.size.id === "standard-4"
-        ? "Standard 4"
-        : snapshot.size.id.charAt(0).toUpperCase() + snapshot.size.id.slice(1)
-      : null,
+    snapshot?.size ? sizeLabels[snapshot.size.id] : null,
     snapshot?.size
       ? `${String(snapshot.size.vcpus)} vCPU · ${String(snapshot.size.memoryGib)} GiB`
       : null,
@@ -437,6 +452,11 @@ export function ShedWorkspaceView({
   const execOnly = liveContext?.setup?.terminal === "exec-only";
   const runtimeMissing = liveContext?.setup?.terminal === "missing";
   const [tab, setTab] = useState("preview");
+  const [creating, setCreating] = useState(false);
+  const watchUsage = computer?.watchUsage;
+  useEffect(() => {
+    watchUsage?.(tab === "usage");
+  }, [watchUsage, tab]);
   const [terminalCommand, setTerminalCommand] = useState<Readonly<{
     id: number;
     command: string;
@@ -595,6 +615,28 @@ export function ShedWorkspaceView({
         Stop
       </Button>
     ) : null;
+  // Commands run but this window may not read the Computer's details: Stop,
+  // Usage, Files and the facts line all need the list right as well.
+  const detailsMissing =
+    terminalAvailable &&
+    !execOnly &&
+    snapshot === null &&
+    computer?.usageAvailable !== true &&
+    !app.capabilities.has(computerInstrumentRead);
+  const newComputer = computer?.create ?? null;
+  const headerAction = detailsMissing ? (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => {
+        requestComputerAccess(app);
+      }}
+    >
+      Allow details
+    </Button>
+  ) : (
+    action
+  );
   const setInternet = computer?.setInternet ?? null;
   const name = snapshot?.name ?? terminal?.name ?? "This Computer";
   const todayCost =
@@ -612,151 +654,168 @@ export function ShedWorkspaceView({
     !execOnly ||
     (portStatus !== "not-configured" && portStatus !== "unavailable");
   return (
-    <ComputerPage
-      computerId={computerId}
-      name={name}
-      runtime={runtime}
-      facts={execOnly && snapshot === null ? ["local", ...facts] : facts}
-      action={action}
-      menu={{
-        internet:
-          snapshot?.internet && setInternet
-            ? { on: snapshot.internet.enabled, onChange: setInternet }
-            : undefined,
-      }}
-      tab={tab}
-      onTabChange={setTab}
-      tabs={[
-        ...(showPreview
-          ? [
-              {
-                id: "preview",
-                label: "Preview",
-                content: (
-                  <PreviewPane
-                    quiet={
-                      runtime && runtime.state !== "running" ? (
-                        <RuntimeNote
-                          name={name}
-                          runtime={runtime}
-                          processes={processes}
-                        />
-                      ) : undefined
-                    }
-                    ports={ports}
-                    status={portStatus}
-                    processes={processes}
-                    port={previewPort}
-                    onPortChange={setPreviewPort}
-                    onExpose={() => {
-                      setTab("ports");
-                    }}
-                  />
-                ),
-              },
-            ]
-          : []),
+    <>
+      <ComputerPage
+        computerId={computerId}
+        name={name}
+        runtime={runtime}
+        facts={execOnly && snapshot === null ? ["local", ...facts] : facts}
+        action={headerAction}
+        onNewComputer={
+          newComputer
+            ? () => {
+                setCreating(true);
+              }
+            : undefined
+        }
+        menu={{
+          internet:
+            snapshot?.internet && setInternet
+              ? { on: snapshot.internet.enabled, onChange: setInternet }
+              : undefined,
+        }}
+        tab={tab}
+        onTabChange={setTab}
+        tabs={[
+          ...(showPreview
+            ? [
+                {
+                  id: "preview",
+                  label: "Preview",
+                  content: (
+                    <PreviewPane
+                      quiet={
+                        runtime && runtime.state !== "running" ? (
+                          <RuntimeNote
+                            name={name}
+                            runtime={runtime}
+                            processes={processes}
+                          />
+                        ) : undefined
+                      }
+                      ports={ports}
+                      status={portStatus}
+                      processes={processes}
+                      port={previewPort}
+                      onPortChange={setPreviewPort}
+                      onExpose={() => {
+                        setTab("ports");
+                      }}
+                    />
+                  ),
+                },
+              ]
+            : []),
 
-        // A host without a terminal runs commands in the drawer instead.
-        ...(execOnly
-          ? []
-          : [
-              {
-                id: "processes",
-                label: "Processes",
-                count: runningProcesses === 0 ? undefined : runningProcesses,
-                content: (
-                  <ProcessesTab
-                    processes={data.processes}
-                    ports={ports}
-                    onPreview={openPreview}
-                    focusProcess={processNavigation}
-                  />
-                ),
-              },
-            ]),
-        ...(portStatus === "not-configured"
-          ? []
-          : [
-              {
-                id: "ports",
-                label: "Ports",
-                count: ports?.length === 0 ? undefined : ports?.length,
-                content: (
-                  <PortsTab
-                    ports={data.ports}
-                    processes={processes}
-                    onPreview={openPreview}
-                  />
-                ),
-              },
-            ]),
-        ...(app && canReadFiles
-          ? [
-              {
-                id: "files",
-                label: "Files",
-                content: (
-                  <FilesTab
-                    app={app}
-                    computerId={computerId}
-                    onOpenInTerminal={openDirectory}
-                  />
-                ),
-              },
-            ]
-          : []),
-        ...(computer?.usageAvailable
-          ? [
-              {
-                id: "usage",
-                label: "Usage",
-                content: (
-                  <UsageTab
-                    usage={computer.usage ?? null}
-                    loading={computer.usageLoading ?? false}
-                    failed={computer.usageFailed ?? false}
-                    retry={computer.retryUsage}
-                  />
-                ),
-              },
-            ]
-          : []),
-      ]}
-      terminal={
-        app && terminalAvailable && !execOnly ? (
-          <ShellPanel
-            key={computerId}
-            app={app}
-            computerId={computerId}
-            onStatusChange={onTerminalStatus}
-            commandRequest={
-              terminalCommand?.computerId === computerId
-                ? terminalCommand
-                : null
-            }
-            openRuntimeSetup={() => app.ui.openSetup("computer")}
-          />
-        ) : execOnly ? (
-          <CommandRunner previews={showPreview} processes={data.processes} />
-        ) : (
-          <p
-            role="status"
-            data-absence="terminal-permission"
-            className="m-0 grid h-full place-items-center bg-base-300 p-lg text-center text-sm shed-terminal-note"
-          >
-            Shed can’t run commands on this Computer yet. Allow Computer access
-            in the window controls.
-          </p>
-        )
-      }
-      terminalRequest={
-        terminalCommand?.computerId === computerId
-          ? terminalCommand.id
-          : undefined
-      }
-      terminalLabel={execOnly ? "Commands" : undefined}
-    />
+          // A host without a terminal runs commands in the drawer instead.
+          ...(execOnly
+            ? []
+            : [
+                {
+                  id: "processes",
+                  label: "Processes",
+                  count: runningProcesses === 0 ? undefined : runningProcesses,
+                  content: (
+                    <ProcessesTab
+                      processes={data.processes}
+                      ports={ports}
+                      onPreview={openPreview}
+                      focusProcess={processNavigation}
+                    />
+                  ),
+                },
+              ]),
+          ...(portStatus === "not-configured"
+            ? []
+            : [
+                {
+                  id: "ports",
+                  label: "Ports",
+                  count: ports?.length === 0 ? undefined : ports?.length,
+                  content: (
+                    <PortsTab
+                      ports={data.ports}
+                      processes={processes}
+                      onPreview={openPreview}
+                    />
+                  ),
+                },
+              ]),
+          ...(app && canReadFiles
+            ? [
+                {
+                  id: "files",
+                  label: "Files",
+                  content: (
+                    <FilesTab
+                      app={app}
+                      computerId={computerId}
+                      onOpenInTerminal={openDirectory}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          ...(computer?.usageAvailable
+            ? [
+                {
+                  id: "usage",
+                  label: "Usage",
+                  content: (
+                    <UsageTab
+                      usage={computer.usage ?? null}
+                      loading={computer.usageLoading ?? false}
+                      failed={computer.usageFailed ?? false}
+                      retry={computer.retryUsage}
+                    />
+                  ),
+                },
+              ]
+            : []),
+        ]}
+        terminal={
+          app && terminalAvailable && !execOnly ? (
+            <ShellPanel
+              key={computerId}
+              app={app}
+              computerId={computerId}
+              onStatusChange={onTerminalStatus}
+              commandRequest={
+                terminalCommand?.computerId === computerId
+                  ? terminalCommand
+                  : null
+              }
+              openRuntimeSetup={() => app.ui.openSetup("computer")}
+            />
+          ) : execOnly ? (
+            <CommandRunner previews={showPreview} processes={data.processes} />
+          ) : (
+            <p
+              role="status"
+              data-absence="terminal-permission"
+              className="m-0 grid h-full place-items-center bg-base-300 p-lg text-center text-sm shed-terminal-note"
+            >
+              Shed can’t run commands on this Computer yet. Allow Computer
+              access in the window controls.
+            </p>
+          )
+        }
+        terminalRequest={
+          terminalCommand?.computerId === computerId
+            ? terminalCommand.id
+            : undefined
+        }
+        terminalLabel={execOnly ? "Commands" : undefined}
+      />
+      {newComputer ? (
+        <NewComputerDialog
+          open={creating}
+          onOpenChange={setCreating}
+          sizes={newComputer.sizes}
+          onCreate={newComputer.run}
+        />
+      ) : null}
+    </>
   );
 }
 

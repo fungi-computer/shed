@@ -37,6 +37,11 @@ export function formatDuration(seconds: number): string {
   return `${String(hours)}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
 
+/** Billing states rates and charges in 1/100,000 of a US dollar. */
+export function coefficientToUsd(coefficient: number): number {
+  return coefficient / 100_000;
+}
+
 /** "$0.07". */
 export function formatUsd(usd: number): string {
   return `$${usd.toFixed(2)}`;
@@ -49,17 +54,23 @@ export function formatRecordedCost(period: {
 }): string | null {
   if (period.recordedThrough === null && period.amountCoefficient === 0)
     return null;
-  const usd = period.amountCoefficient / 100_000;
+  const usd = coefficientToUsd(period.amountCoefficient);
   return usd > 0 && usd < 0.01 ? "<$0.01" : formatUsd(usd);
 }
 
-/** Current price-book precision, with at least cents in every hourly quote. */
+/**
+ * An hourly quote in cents: "$0.16/h". Under ten cents a half-cent price keeps
+ * its third digit ("$0.015/h"), so Small never reads as two cents.
+ */
 export function formatHourly(usd: number): string {
-  return `${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 5 }).format(usd)}/h`;
+  const digits = usd >= 0.1 ? 2 : 3;
+  return `${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: digits }).format(usd)}/h`;
 }
 
 /** "4 vCPU · 8 GiB". */
-export function sizeResources(size: ComputerSizeOffer): string {
+export function sizeResources(
+  size: Pick<ComputerSizeOffer, "vcpus" | "memoryGib">,
+): string {
   return `${String(size.vcpus)} vCPU · ${String(size.memoryGib)} GiB`;
 }
 

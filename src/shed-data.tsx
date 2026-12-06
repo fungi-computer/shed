@@ -12,6 +12,7 @@ import type {
   PortChangeResult,
   ComputerPortsStatus,
 } from "./shed-ports.js";
+import type { ComputerCreate } from "./computers/use-computer-create.js";
 import type { ProcessAction } from "./shed-processes.js";
 
 export type ShedProcessCommand = {
@@ -25,12 +26,16 @@ export type ShedData = {
   computer?: {
     snapshot: ComputerInstrumentSnapshot | null;
     usageAvailable?: boolean;
+    /** Tell the host the Usage tab is open, so Billing is read faster. */
+    watchUsage?: (open: boolean) => void;
     usage?: ComputerUsage | null;
     usageLoading?: boolean;
     usageFailed?: boolean;
     retryUsage?: () => void;
     stop?: { run: () => void; pending: boolean } | null;
     start: { run: () => void; pending: boolean } | null;
+    /** New Computer, present only where the host admits this member to create. */
+    create?: ComputerCreate | null;
     setInternet: ((enabled: boolean) => void) | null;
   };
   ports: {

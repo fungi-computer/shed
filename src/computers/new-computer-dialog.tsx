@@ -1,4 +1,9 @@
-import type { ComputerRuntimeState } from "@fungi.computer/agar/computer";
+import {
+  computerCreateInputSchema,
+  type ComputerCreateInput,
+  type ComputerCreateOutcome,
+} from "@fungi.computer/agar/computer-contracts";
+import { defineIdFamily } from "@fungi.computer/cairn/id";
 import { Button } from "@fungi.computer/caps/components/button";
 import {
   Dialog,
@@ -14,7 +19,7 @@ import {
 import { Switch } from "@fungi.computer/caps/components/switch";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import { cn } from "@fungi.computer/caps/lib/cn";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { reportCatchFailure } from "../failure.js";
 import {
   dailyCostLine,
@@ -23,85 +28,92 @@ import {
   type ComputerSizeOffer,
 } from "./computer-model.js";
 
-/** What the person chose; the host creates it and reports where it stands. */
-export type NewComputerInput = Readonly<{
-  name: string;
-  size: ComputerSizeOffer["id"];
-  internet: boolean;
-}>;
+const requestIds = defineIdFamily({
+  family: "shed-computer-create",
+  version: 1,
+  kinds: { request: { prefix: "request" } },
+});
 
-/** A Computer name: lowercase letters, numbers and dashes, starting with one of the first two. */
-const computerNamePattern = /^[a-z0-9][a-z0-9-]{0,62}$/;
+/** One size the host offers: its resources and hourly price, null where unbilled. */
+export type NewComputerSize = Readonly<
+  Omit<ComputerSizeOffer, "hourlyUsd"> & { hourlyUsd: number | null }
+>;
 
 export type NewComputerDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  sizes: readonly ComputerSizeOffer[];
-  /** A starting name, such as the next free one. */
-  defaultName?: string | undefined;
-  running: number;
-  runningLimit: number;
-  onCreate: (input: NewComputerInput) => Promise<ComputerRuntimeState>;
-  /** Show the running Computers, offered when a new one has to queue. */
-  onViewRunning?: (() => void) | undefined;
+  sizes: readonly NewComputerSize[];
+  /** The host creates the Computer, or refuses with the cause. */
+  onCreate: (input: ComputerCreateInput) => Promise<ComputerCreateOutcome>;
 };
 
 /**
  * Name, size and internet; nothing else to decide. Each size shows its price
- * once, and one line says what a whole day awake costs. A start that has to
- * wait for a free slot is queued, not refused, and says so in a toast.
+ * once, and one line says what a whole day awake costs. A refusal (no credit,
+ * a Team limit, a taken name) is one toast naming the cause; the form stays.
  */
 export function NewComputerDialog({
   open,
   onOpenChange,
   sizes,
-  defaultName = "",
-  running,
-  runningLimit,
   onCreate,
-  onViewRunning,
 }: NewComputerDialogProps) {
   const nameId = useId();
-  const [name, setName] = useState(defaultName);
-  const [sizeId, setSizeId] = useState<ComputerSizeOffer["id"]>(
+  const [name, setName] = useState("");
+  const [sizeId, setSizeId] = useState<NewComputerSize["id"]>(
     sizes.find((size) => size.id === "default")?.id ??
       sizes.at(0)?.id ??
       "default",
   );
   const [internet, setInternet] = useState(true);
   const [creating, setCreating] = useState(false);
+  // State lags a second click in the same tick; the ref does not.
+  const sending = useRef(false);
+  // A retry of the same choices keeps its identity, so the host creates one.
+  const intent = useRef<{ key: string; requestId: string } | null>(null);
   const chosen = sizes.find((size) => size.id === sizeId) ?? sizes.at(0);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const trimmed = name.trim();
-    if (!computerNamePattern.test(trimmed)) {
-      toast.error("Use lowercase letters, numbers and dashes for the name.", {
-        id: "computer-name-invalid",
-        closeButton: true,
-      });
+    if (sending.current) return;
+    const key = JSON.stringify([name.trim(), sizeId, internet]);
+    if (intent.current?.key !== key)
+      intent.current = { key, requestId: requestIds.request.generate() };
+    const parsed = computerCreateInputSchema.safeParse({
+      name,
+      size: sizeId,
+      internet,
+      requestId: intent.current.requestId,
+    });
+    if (!parsed.success) {
+      toast.error(
+        parsed.error.issues[0]?.message ?? "Check the name and size.",
+        { id: "computer-create-invalid", closeButton: true },
+      );
       return;
     }
+    const input = parsed.data;
+    const label =
+      input.name === undefined || input.name === ""
+        ? "the Computer"
+        : input.name;
+    sending.current = true;
     setCreating(true);
-    onCreate({ name: trimmed, size: sizeId, internet }).then(
-      (runtime) => {
+    onCreate(input).then(
+      (outcome) => {
+        sending.current = false;
         setCreating(false);
-        onOpenChange(false);
-        if (runtime.state !== "queued") return;
-        const title = `${trimmed} is queued · position ${String(runtime.position)}`;
-        const description = `Your Team has ${String(running)} of ${String(runningLimit)} running. It starts when a slot frees up.`;
-        const id = `computer-queued-${trimmed}`;
-        if (onViewRunning)
-          toast.info(title, {
-            id,
-            closeButton: true,
-            description,
-            action: { label: "View running", onClick: onViewRunning },
-          });
-        else toast.info(title, { id, closeButton: true, description });
+        if (outcome.kind === "created") {
+          intent.current = null;
+          onOpenChange(false);
+          return;
+        }
+        const shown = `Could not create ${label}: ${outcome.message}`;
+        toast.error(shown, { id: shown, closeButton: true });
       },
       (cause: unknown) => {
+        sending.current = false;
         setCreating(false);
-        reportCatchFailure(`Could not create ${trimmed}`, cause);
+        reportCatchFailure(`Could not create ${label}`, cause);
       },
     );
   };
@@ -125,6 +137,7 @@ export function NewComputerDialog({
                 autoComplete="off"
                 spellCheck={false}
                 className="font-mono"
+                placeholder="Leave blank for a generated name"
                 value={name}
                 onChange={(event) => {
                   setName(event.currentTarget.value);
@@ -162,14 +175,16 @@ export function NewComputerDialog({
                       {sizeResources(size)}
                     </span>
                     <span className="col-start-2 mt-xs font-mono text-lg">
-                      {formatHourly(size.hourlyUsd)}
+                      {size.hourlyUsd === null
+                        ? "Not billed by Fungi"
+                        : formatHourly(size.hourlyUsd)}
                     </span>
                   </label>
                 ))}
               </RadioGroup>
-              {chosen ? (
+              {chosen?.hourlyUsd != null ? (
                 <p className="m-0 font-mono text-xs text-(--stipe-fg-muted)">
-                  {dailyCostLine(chosen)}
+                  {dailyCostLine({ ...chosen, hourlyUsd: chosen.hourlyUsd })}
                 </p>
               ) : null}
             </div>

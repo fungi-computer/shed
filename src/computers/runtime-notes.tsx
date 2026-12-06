@@ -41,9 +41,12 @@ export function RuntimeNote({
     }
     case "starting":
       return (
-        <div className="grid justify-items-center gap-sm" role="status">
+        <div
+          className="flex items-center gap-sm text-sm text-(--stipe-fg-muted)"
+          role="status"
+        >
           <Loader size="sm" tone="current" label={`Starting ${name}`} />
-          <p className="m-0 text-sm text-(--stipe-fg-muted)">Starting {name}</p>
+          Starting {name}
         </div>
       );
     case "queued":

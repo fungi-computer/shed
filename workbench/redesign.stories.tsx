@@ -1,13 +1,12 @@
 import { Workbench } from "./shed.stories.js";
 import type { StoryDefault } from "@ladle/react";
-import type { ComputerRuntimeState } from "@fungi.computer/agar/computer";
+import type { ComputerCreateOutcome } from "@fungi.computer/agar/computer-contracts";
 import { Button } from "@fungi.computer/caps/components/button";
 import { Toaster } from "@fungi.computer/caps/components/toaster";
 import { useState } from "react";
 import { ComputerFacts } from "../src/computers/computer-facts.js";
 import { ComputerRail } from "../src/computers/computer-rail.js";
 import {
-  holdsRunningSlot,
   stateDetail,
   summaryFacts,
   type ComputerSummary,
@@ -92,12 +91,16 @@ function Fleet({ initial }: { initial: readonly ComputerSummary[] }) {
         open={creating}
         onOpenChange={setCreating}
         sizes={Object.values(sizes)}
-        defaultName="field-notes-2"
-        running={
-          fleet.filter((computer) => holdsRunningSlot(computer.runtime)).length
+        onCreate={() =>
+          Promise.resolve({
+            kind: "created" as const,
+            computer: {
+              computerId: "cmp_new",
+              name: "field-notes-2",
+              size: "default" as const,
+            },
+          })
         }
-        runningLimit={runningLimit}
-        onCreate={() => Promise.resolve({ state: "starting" })}
       />
     </div>
   );
@@ -109,13 +112,7 @@ export const List = () => <Fleet initial={computers} />;
 /** The first run: the rail at zero and one invitation. */
 export const ListEmpty = () => <Fleet initial={[]} />;
 
-function Dialog({
-  result,
-  running,
-}: {
-  result: ComputerRuntimeState;
-  running: number;
-}) {
+function Dialog({ result }: { result: ComputerCreateOutcome }) {
   const [open, setOpen] = useState(true);
   return (
     <div className="grid h-dvh place-items-center bg-base-100">
@@ -131,11 +128,7 @@ function Dialog({
         open={open}
         onOpenChange={setOpen}
         sizes={Object.values(sizes)}
-        defaultName="field-notes-2"
-        running={running}
-        runningLimit={runningLimit}
         onCreate={() => Promise.resolve(result)}
-        onViewRunning={() => undefined}
       />
     </div>
   );
@@ -143,12 +136,27 @@ function Dialog({
 
 /** Name, size and internet; the price said once per size. */
 export const NewComputer = () => (
-  <Dialog result={{ state: "starting" }} running={4} />
+  <Dialog
+    result={{
+      kind: "created",
+      computer: {
+        computerId: "cmp_new",
+        name: "field-notes-2",
+        size: "default",
+      },
+    }}
+  />
 );
 
-/** At the plan's limit the start queues, and a toast says where it stands. */
-export const NewComputerQueued = () => (
-  <Dialog result={{ state: "queued", position: 1 }} running={runningLimit} />
+/** A Team without credit: Create refuses and one toast names the cause. */
+export const NewComputerRefused = () => (
+  <Dialog
+    result={{
+      kind: "refused",
+      cause: "funding_required",
+      message: "Add credit to this Team in Billing to create Computers.",
+    }}
+  />
 );
 
 /** Same built page and live terminal fixture as every tab capture; rail is fixture-only. */

@@ -30,6 +30,7 @@ export type ComputerMenuActions = Readonly<{
   onFiles?: (() => void) | undefined;
   onUsage?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
+  onNewComputer?: (() => void) | undefined;
   onStop?: (() => void) | undefined;
   keepAwake?:
     Readonly<{ on: boolean; onChange: (on: boolean) => void }> | undefined;
@@ -51,8 +52,16 @@ export function ComputerMenu({
 }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const { onOpen, onFiles, onUsage, onStop, keepAwake, internet, onDelete } =
-    actions;
+  const {
+    onOpen,
+    onFiles,
+    onUsage,
+    onNewComputer,
+    onStop,
+    keepAwake,
+    internet,
+    onDelete,
+  } = actions;
   const switches = keepAwake !== undefined || internet !== undefined;
   return (
     <>
@@ -75,6 +84,11 @@ export function ComputerMenu({
           ) : null}
           {onOpen ? (
             <DropdownMenuItem onSelect={onOpen}>Open</DropdownMenuItem>
+          ) : null}
+          {onNewComputer ? (
+            <DropdownMenuItem onSelect={onNewComputer}>
+              New Computer
+            </DropdownMenuItem>
           ) : null}
           <DropdownMenuItem
             onSelect={() => {

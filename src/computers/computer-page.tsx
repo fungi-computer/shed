@@ -1,4 +1,5 @@
 import type { ComputerRuntimeState } from "@fungi.computer/agar/computer";
+import { Button } from "@fungi.computer/caps/components/button";
 import { Keycap } from "@fungi.computer/caps/components/keycap";
 import { ResizeHandle } from "@fungi.computer/caps/components/resize-handle";
 import {
@@ -7,7 +8,7 @@ import {
   TabsTrigger,
 } from "@fungi.computer/caps/components/tabs";
 import { cn } from "@fungi.computer/caps/lib/cn";
-import { ChevronDown, ChevronLeft, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronUp, Plus } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -33,6 +34,7 @@ function hasMenuActions(menu: ComputerMenuActions): boolean {
     menu.onFiles ??
     menu.onUsage ??
     menu.onOpen ??
+    menu.onNewComputer ??
     menu.onStop ??
     menu.keepAwake ??
     menu.internet ??
@@ -55,6 +57,8 @@ export type ComputerPageProps = {
   /** The one header button the state allows (Wake, Start again, Stop). */
   action?: ReactNode;
   menu: ComputerMenuActions;
+  /** Where the host lets this member create Computers: a button, or a menu item on a phone. */
+  onNewComputer?: (() => void) | undefined;
   tabs: readonly ComputerPageTab[];
   tab: string;
   onTabChange: (tab: string) => void;
@@ -72,10 +76,10 @@ export type ComputerPageProps = {
 };
 
 /**
- * One Computer: its name, state, facts and one action, then tabs over a
- * terminal drawer. Shed draws no bar of its own; the host window has those.
- * Areas part by space and type weight, and the only boxes are the preview
- * frame and the dark terminal well.
+ * One Computer: a single header row (name, state, facts, one action), then
+ * tabs over a terminal drawer. Shed draws no bar of its own; the host window
+ * has those. Rows are at most 32px, and the preview and the terminal sit
+ * flush, parted only by the divider.
  */
 export function ComputerPage({
   computerId,
@@ -85,6 +89,7 @@ export function ComputerPage({
   facts,
   action,
   menu,
+  onNewComputer,
   tabs,
   tab,
   onTabChange,
@@ -155,6 +160,7 @@ export function ComputerPage({
     : tabs;
   const pageMenu = {
     ...menu,
+    onNewComputer: narrow ? onNewComputer : undefined,
     onFiles: overflowFiles
       ? () => {
           onTabChange("files");
@@ -216,13 +222,19 @@ export function ComputerPage({
         </nav>
       ) : null}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={name}>
+        {/* One row, at most 32px: name, state, facts, then the action. On a
+            phone the facts take a second quiet line under it. */}
         <header
           className={cn(
-            "grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-md gap-y-2xs",
-            narrow ? "px-lg pt-md" : "px-xl pt-lg",
+            "flex shrink-0 flex-col",
+            narrow ? "px-lg pt-xs" : "px-xl pt-xs",
           )}
+          data-computer-header
         >
-          <div className="flex min-w-0 items-center gap-md">
+          <div
+            className="flex h-8 min-w-0 items-center gap-sm"
+            data-row="header"
+          >
             {onBack ? (
               <button
                 type="button"
@@ -233,43 +245,56 @@ export function ComputerPage({
                 Computers
               </button>
             ) : null}
-            <h1 className="m-0 truncate text-xl font-semibold">{name}</h1>
-            {runtime && !narrow ? (
-              <ComputerState runtime={runtime} detail={stateDetail} />
-            ) : null}
-          </div>
-          <div className="flex items-center gap-sm">
-            {action}
-            {/* A host that reports no Computer state (a local Oyster) gives
-                Copy id nothing worth copying, so a menu holding only that
-                is left out at every width rather than a lone ⋯. */}
-            {runtime === null && !hasMenuActions(pageMenu) ? null : (
-              <ComputerMenu
-                computerId={computerId}
-                name={name}
-                actions={pageMenu}
+            <h1 className="m-0 shrink-0 truncate text-sm font-semibold">
+              {name}
+            </h1>
+            {runtime ? (
+              <ComputerState
+                runtime={runtime}
+                detail={stateDetail}
+                className="shrink-0"
               />
+            ) : null}
+            {narrow ? (
+              <span className="flex-1" />
+            ) : (
+              <ComputerFacts facts={facts} className="min-w-0 flex-1" />
             )}
+            <div className="flex shrink-0 items-center gap-sm">
+              {action}
+              {onNewComputer && !narrow ? (
+                <Button size="sm" variant="outline" onClick={onNewComputer}>
+                  <Plus aria-hidden="true" className="size-4" />
+                  New Computer
+                </Button>
+              ) : null}
+              {/* A host that reports no Computer state (a local Oyster) gives
+                  Copy id nothing worth copying, so a menu holding only that
+                  is left out at every width rather than a lone ⋯. */}
+              {runtime === null && !hasMenuActions(pageMenu) ? null : (
+                <ComputerMenu
+                  computerId={computerId}
+                  name={name}
+                  actions={pageMenu}
+                />
+              )}
+            </div>
           </div>
-          {narrow && runtime ? (
-            <span className="col-span-2">
-              <ComputerState runtime={runtime} detail={stateDetail} />
-            </span>
+          {narrow ? (
+            <ComputerFacts facts={facts} className="pb-2xs whitespace-normal" />
           ) : null}
-          <ComputerFacts
-            facts={facts}
-            className={cn("col-span-2", narrow && "whitespace-normal")}
-          />
         </header>
         {solo ? null : (
           <Tabs
             value={selected}
             onValueChange={onTabChange}
-            className={cn("shrink-0", narrow ? "px-lg pt-md" : "px-xl pt-md")}
+            className={cn("shrink-0", narrow ? "px-lg pt-xs" : "px-xl pt-xs")}
           >
             <TabsList
               variant={narrow ? "segmented" : "bordered"}
               aria-label={`${name} views`}
+              data-row="tabs"
+              className="h-8 text-sm [&>.tab]:h-7 [&>.tab]:min-h-0 [&>.tab]:text-sm"
             >
               {shownTabs.map((item) => (
                 <TabsTrigger key={item.id} value={item.id}>
@@ -284,7 +309,7 @@ export function ComputerPage({
             </TabsList>
           </Tabs>
         )}
-        <div ref={body} className="relative flex min-h-0 flex-1 flex-col pt-md">
+        <div ref={body} className="relative flex min-h-0 flex-1 flex-col pt-xs">
           <div
             hidden={terminalTab}
             className={cn(
@@ -335,13 +360,12 @@ export function ComputerPage({
                   onPointerCancel={endDrag}
                 />
               )}
-              {/* The terminal's one frame: its title bar and well inside. On
-                  its own it is the page, so it draws no frame of its own. */}
+              {/* The terminal sits flush under the divider: no frame of its
+                  own. Its slim bar folds it away. */}
               <div
+                data-terminal-frame
                 className={cn(
                   "flex min-h-0 flex-col overflow-hidden",
-                  !solo && "rounded-box border border-base-300",
-                  narrow ? "mx-lg mb-lg flex-1" : "mx-xl mb-md",
                   (!drawer || drawerOpen) && "flex-1",
                 )}
               >
@@ -350,8 +374,7 @@ export function ComputerPage({
                     type="button"
                     aria-expanded={drawerOpen}
                     className={cn(
-                      "flex h-8 shrink-0 items-center gap-sm px-md text-left font-mono text-xs text-(--stipe-fg-muted) shed-terminal-bar",
-                      drawerOpen && "border-b border-base-300",
+                      "flex h-8 shrink-0 items-center gap-sm px-xl text-left font-mono text-xs text-(--stipe-fg-muted) shed-terminal-bar",
                     )}
                     onClick={() => {
                       setDrawerOpen((open) => !open);

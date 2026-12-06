@@ -95,7 +95,10 @@ export function PreviewPane({
       className="flex h-full min-h-0 flex-col"
       data-preview-port={preview.port}
     >
-      <div className="flex h-9 shrink-0 items-center gap-md px-xl">
+      <div
+        className="flex h-8 shrink-0 items-center gap-md px-xl"
+        data-row="preview-toolbar"
+      >
         <div className="w-64 min-w-0 shrink">
           <Select
             aria-label="Preview port"
@@ -144,8 +147,8 @@ export function PreviewPane({
           </PreviewNote>
         </PreviewQuiet>
       ) : (
-        // One rounded frame: a window into the App, inset from the page.
-        <div className="mx-xl mt-sm mb-md flex min-h-0 flex-1 overflow-hidden rounded-box border border-base-300 bg-base-100">
+        // The App fills the pane, flush with the page: no card around it.
+        <div className="flex min-h-0 flex-1 overflow-hidden bg-base-100">
           <iframe
             key={`${String(preview.port)}:${String(revision)}`}
             className="shed-preview-frame block h-full w-full border-0 bg-transparent"
@@ -161,16 +164,13 @@ export function PreviewPane({
 
 function PreviewQuiet({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-full min-h-40 flex-col px-xl pt-sm pb-md">
-      {/* The same window frame the live preview has, holding one note. */}
-      <div className="grid flex-1 place-items-center rounded-box border border-base-300 px-xl py-2xl text-center">
-        {children}
-      </div>
+    <div className="flex min-h-8 items-center px-xl py-xs" data-preview-quiet>
+      {children}
     </div>
   );
 }
 
-/** A quiet in-frame state: a title, one sentence, at most one action. */
+/** A quiet one-line state: what is so, one sentence, at most one action. */
 export function PreviewNote({
   title,
   children,
@@ -181,12 +181,15 @@ export function PreviewNote({
   action?: ReactNode;
 }) {
   return (
-    <div className="grid max-w-sm justify-items-center gap-sm" role="status">
-      <p className="m-0 text-base font-semibold">{title}</p>
-      {children ? (
-        <p className="m-0 text-sm text-(--stipe-fg-muted)">{children}</p>
-      ) : null}
+    <p
+      className="m-0 flex flex-wrap items-center gap-x-sm gap-y-xs text-sm text-(--stipe-fg-muted)"
+      role="status"
+    >
+      <span>
+        {title}
+        {children ? <>. {children}</> : null}
+      </span>
       {action}
-    </div>
+    </p>
   );
 }
