@@ -1,5 +1,23 @@
 # @fungi.computer/shed
 
+## 0.13.0
+
+### Minor Changes
+
+- Changes since 0.12.2:
+
+  - fix(shed): keep Computer prices readable on phones
+  - fix(shed): preserve recorded usage and native host facts
+  - feat(shed): read Computer facts and usage through both hosts
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.1.0
+  - @fungi.computer/agar@0.35.0
+  - @fungi.computer/braid@0.6.40
+
 ## 0.12.2
 
 ### Patch Changes

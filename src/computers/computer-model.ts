@@ -42,10 +42,20 @@ export function formatUsd(usd: number): string {
   return `$${usd.toFixed(2)}`;
 }
 
-/** "$0.015/h", "$0.03/h": cents always, a third digit only when it is there. */
+/** Missing coverage is absent; a positive checkpoint charge remains known. */
+export function formatRecordedCost(period: {
+  amountCoefficient: number;
+  recordedThrough: number | null;
+}): string | null {
+  if (period.recordedThrough === null && period.amountCoefficient === 0)
+    return null;
+  const usd = period.amountCoefficient / 100_000;
+  return usd > 0 && usd < 0.01 ? "<$0.01" : formatUsd(usd);
+}
+
+/** Current price-book precision, with at least cents in every hourly quote. */
 export function formatHourly(usd: number): string {
-  const fixed = usd.toFixed(3);
-  return `$${fixed.endsWith("0") ? fixed.slice(0, -1) : fixed}/h`;
+  return `${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 5 }).format(usd)}/h`;
 }
 
 /** "4 vCPU · 8 GiB". */

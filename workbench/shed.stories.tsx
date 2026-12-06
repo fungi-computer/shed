@@ -104,6 +104,8 @@ function snapshot(runtime: ComputerRuntimeState): ComputerInstrumentSnapshot {
   return {
     computerId: "Workbench",
     name: "field-notes",
+    size: { id: "standard-4", vcpus: 4, memoryGib: 12 },
+    rates: [{ kind: "platform-container", hourlyCoefficient: 15525 }],
     runtime,
     backends: [
       {
@@ -201,6 +203,25 @@ export function Workbench({
                 : {
                     snapshot: { ...snapshot(runtime), name },
                     start: { run: () => undefined, pending: false },
+                    stop: { run: () => undefined, pending: false },
+                    usageAvailable: true,
+                    usage: {
+                      kind: "recorded",
+                      today: {
+                        since: now - 24 * 3600000,
+                        until: now,
+                        awakeMs: 8040000,
+                        amountCoefficient: 34725,
+                        recordedThrough: now - 60000,
+                      },
+                      month: {
+                        since: now - 4 * 24 * 3600000,
+                        until: now,
+                        awakeMs: 86400000,
+                        amountCoefficient: 372600,
+                        recordedThrough: now - 60000,
+                      },
+                    },
                     setInternet: () => undefined,
                   },
             ports: {

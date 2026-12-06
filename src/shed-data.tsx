@@ -1,5 +1,6 @@
 import type {
   ComputerInstrumentSnapshot,
+  ComputerUsage,
   ComputerProcess,
   ComputerProcessLogs,
   ComputerRefusal,
@@ -23,6 +24,12 @@ export type ShedData = {
   /** The selected Computer's instrument, where the host reports one. */
   computer?: {
     snapshot: ComputerInstrumentSnapshot | null;
+    usageAvailable?: boolean;
+    usage?: ComputerUsage | null;
+    usageLoading?: boolean;
+    usageFailed?: boolean;
+    retryUsage?: () => void;
+    stop?: { run: () => void; pending: boolean } | null;
     start: { run: () => void; pending: boolean } | null;
     setInternet: ((enabled: boolean) => void) | null;
   };

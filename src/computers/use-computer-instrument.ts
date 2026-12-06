@@ -1,9 +1,12 @@
+import { useEffect } from "react";
 import {
   computerInstrumentControl,
   computerInstrumentRead,
   readComputerInstrument,
   setInstrumentInternetAccess,
   startInstrumentComputer,
+  stopInstrumentComputer,
+  readComputerUsage,
 } from "@fungi.computer/agar/computer";
 import {
   capabilityQuery,
@@ -39,6 +42,46 @@ export function useComputerInstrument(app: QueryApp | null, visible: boolean) {
       return state === "starting" || state === "queued" ? 2_000 : 10_000;
     },
   });
+  const usage = useQuery({
+    ...capabilityQuery(
+      app,
+      computerInstrumentRead,
+      queryKeys.of(app, "instrument-usage"),
+      () => {
+        if (!app) throw new Error("No App connection");
+        return readComputerUsage(app.capabilities);
+      },
+    ),
+    enabled: readable,
+    refetchInterval: visible ? 30_000 : false,
+  });
+  useEffect(() => {
+    if (query.isError)
+      reportCatchFailure("Could not read this Computer", query.error);
+  }, [query.isError, query.error]);
+  useEffect(() => {
+    if (usage.isError)
+      reportCatchFailure("Could not read Computer usage", usage.error);
+  }, [usage.isError, usage.error]);
+  const stop = useMutation({
+    mutationKey: queryKeys.of(app, "instrument-stop"),
+    mutationFn: () => {
+      if (!app) throw new Error("No App connection");
+      return stopInstrumentComputer(app.capabilities);
+    },
+    onError: (cause) => {
+      reportCatchFailure("Could not stop this Computer", cause);
+    },
+    onSettled: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey, exact: true }),
+        client.invalidateQueries({
+          queryKey: queryKeys.of(app, "instrument-usage"),
+          exact: true,
+        }),
+      ]);
+    },
+  });
   const start = useMutation({
     mutationKey: queryKeys.of(app, "instrument-start"),
     mutationFn: () => {
@@ -63,6 +106,21 @@ export function useComputerInstrument(app: QueryApp | null, visible: boolean) {
   });
   return {
     snapshot: readable ? (query.data ?? null) : null,
+    usageAvailable: readable,
+    usage: usage.data ?? null,
+    usageLoading: usage.isPending,
+    usageFailed: usage.isError,
+    retryUsage: () => {
+      void usage.refetch();
+    },
+    stop: controllable
+      ? {
+          run: () => {
+            stop.mutate();
+          },
+          pending: stop.isPending,
+        }
+      : null,
     start: controllable
       ? {
           run: () => {

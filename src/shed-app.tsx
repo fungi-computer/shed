@@ -27,11 +27,16 @@ import { ShellPanel } from "./light-shell/shell-panel.js";
 import { Sigil } from "@fungi.computer/sigils";
 import { CommandRunner } from "./computers/command-runner.js";
 import { ComputerPage } from "./computers/computer-page.js";
+import { UsageTab } from "./computers/usage-tab.js";
 import { FilesTab } from "./computers/files-tab.js";
 import { PortsTab } from "./computers/ports-tab.js";
 import { ProcessesTab } from "./computers/processes-tab.js";
 import { RuntimeNote } from "./computers/runtime-notes.js";
-import { formatDuration } from "./computers/computer-model.js";
+import {
+  formatDuration,
+  formatHourly,
+  formatRecordedCost,
+} from "./computers/computer-model.js";
 import { PreviewPane, type PreviewPort } from "./computers/preview-pane.js";
 import { useComputerInstrument } from "./computers/use-computer-instrument.js";
 
@@ -344,12 +349,32 @@ function hostFacts(
   snapshot: ComputerInstrumentSnapshot | null,
   uptimeSeconds: number | null,
 ): readonly (string | null)[] {
-  const backend = snapshot?.backends[0];
+  const backend =
+    snapshot?.backends.find((item) => item.kind !== "local") ??
+    snapshot?.backends[0];
+  const rates = snapshot?.rates ?? [];
+  const prices =
+    rates.length > 0 && rates.every((rate) => rate.hourlyCoefficient === 0)
+      ? ["not billed by Fungi"]
+      : rates.map((rate) =>
+          rate.hourlyCoefficient === 0
+            ? "local, not billed"
+            : `${rates.length > 1 ? `${backendLabels[rate.kind]} ` : ""}${formatHourly(rate.hourlyCoefficient / 100_000)}`,
+        );
   return [
     backend ? backendLabels[backend.kind] : null,
     backend?.folderLabel ?? null,
     uptimeSeconds === null ? null : `up ${formatDuration(uptimeSeconds)}`,
-    snapshot && !snapshot.internet.effective ? "internet off" : null,
+    snapshot?.internet?.effective === false ? "internet off" : null,
+    snapshot?.size
+      ? snapshot.size.id === "standard-4"
+        ? "Standard 4"
+        : snapshot.size.id.charAt(0).toUpperCase() + snapshot.size.id.slice(1)
+      : null,
+    snapshot?.size
+      ? `${String(snapshot.size.vcpus)} vCPU · ${String(snapshot.size.memoryGib)} GiB`
+      : null,
+    ...prices,
   ];
 }
 
@@ -533,6 +558,7 @@ export function ShedWorkspaceView({
   ).length;
   const runtime = snapshot?.runtime ?? null;
   const start = computer?.start ?? null;
+  const stop = computer?.stop ?? null;
   const action =
     execOnly && app ? (
       <Button
@@ -557,9 +583,28 @@ export function ShedWorkspaceView({
       <Button size="sm" loading={start.pending} onClick={start.run}>
         {runtime.state === "sleeping" ? "Wake" : "Start again"}
       </Button>
+    ) : stop &&
+      runtime?.state === "running" &&
+      snapshot?.backends.some((backend) => backend.kind !== "local") ? (
+      <Button
+        size="sm"
+        variant="outline"
+        loading={stop.pending}
+        onClick={stop.run}
+      >
+        Stop
+      </Button>
     ) : null;
   const setInternet = computer?.setInternet ?? null;
   const name = snapshot?.name ?? terminal?.name ?? "This Computer";
+  const todayCost =
+    computer?.usage?.kind === "recorded"
+      ? formatRecordedCost(computer.usage.today)
+      : null;
+  const facts = [
+    ...hostFacts(snapshot, uptime),
+    todayCost === null ? null : `${todayCost} today`,
+  ];
   const canReadFiles = app?.capabilities.has(computerList) === true;
   // A host with neither a terminal nor previews has nothing for the Preview
   // tab to show, so the command runner takes the page.
@@ -571,15 +616,11 @@ export function ShedWorkspaceView({
       computerId={computerId}
       name={name}
       runtime={runtime}
-      facts={
-        execOnly
-          ? ["local", ...hostFacts(snapshot, uptime)]
-          : hostFacts(snapshot, uptime)
-      }
+      facts={execOnly && snapshot === null ? ["local", ...facts] : facts}
       action={action}
       menu={{
         internet:
-          snapshot && setInternet
+          snapshot?.internet && setInternet
             ? { on: snapshot.internet.enabled, onChange: setInternet }
             : undefined,
       }}
@@ -660,6 +701,22 @@ export function ShedWorkspaceView({
                     app={app}
                     computerId={computerId}
                     onOpenInTerminal={openDirectory}
+                  />
+                ),
+              },
+            ]
+          : []),
+        ...(computer?.usageAvailable
+          ? [
+              {
+                id: "usage",
+                label: "Usage",
+                content: (
+                  <UsageTab
+                    usage={computer.usage ?? null}
+                    loading={computer.usageLoading ?? false}
+                    failed={computer.usageFailed ?? false}
+                    retry={computer.retryUsage}
                   />
                 ),
               },

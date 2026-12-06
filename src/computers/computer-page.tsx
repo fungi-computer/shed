@@ -31,6 +31,7 @@ export type ComputerPageTab = Readonly<{
 function hasMenuActions(menu: ComputerMenuActions): boolean {
   return Boolean(
     menu.onFiles ??
+    menu.onUsage ??
     menu.onOpen ??
     menu.onStop ??
     menu.keepAwake ??
@@ -146,14 +147,22 @@ export function ComputerPage({
   const overflowFiles = narrow
     ? tabs.find((item) => item.id === "files")
     : undefined;
-  const visibleTabs = overflowFiles
-    ? tabs.filter((item) => item.id !== "files")
+  const overflowUsage = narrow
+    ? tabs.find((item) => item.id === "usage")
+    : undefined;
+  const visibleTabs = narrow
+    ? tabs.filter((item) => item.id !== "files" && item.id !== "usage")
     : tabs;
   const pageMenu = {
     ...menu,
     onFiles: overflowFiles
       ? () => {
           onTabChange("files");
+        }
+      : undefined,
+    onUsage: overflowUsage
+      ? () => {
+          onTabChange("usage");
         }
       : undefined,
   };
@@ -166,7 +175,9 @@ export function ComputerPage({
         ]
       : visibleTabs;
   const selected =
-    overflowFiles?.id === tab || shownTabs.some((item) => item.id === tab)
+    overflowFiles?.id === tab ||
+    overflowUsage?.id === tab ||
+    shownTabs.some((item) => item.id === tab)
       ? tab
       : (shownTabs[0]?.id ?? tab);
   const terminalTab = solo || (narrow && selected === "terminal");
@@ -245,7 +256,10 @@ export function ComputerPage({
               <ComputerState runtime={runtime} detail={stateDetail} />
             </span>
           ) : null}
-          <ComputerFacts facts={facts} className="col-span-2" />
+          <ComputerFacts
+            facts={facts}
+            className={cn("col-span-2", narrow && "whitespace-normal")}
+          />
         </header>
         {solo ? null : (
           <Tabs

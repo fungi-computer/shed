@@ -28,6 +28,7 @@ import { reportCatchFailure } from "../failure.js";
  */
 export type ComputerMenuActions = Readonly<{
   onFiles?: (() => void) | undefined;
+  onUsage?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
   onStop?: (() => void) | undefined;
   keepAwake?:
@@ -50,7 +51,8 @@ export function ComputerMenu({
 }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const { onOpen, onFiles, onStop, keepAwake, internet, onDelete } = actions;
+  const { onOpen, onFiles, onUsage, onStop, keepAwake, internet, onDelete } =
+    actions;
   const switches = keepAwake !== undefined || internet !== undefined;
   return (
     <>
@@ -67,6 +69,9 @@ export function ComputerMenu({
         <DropdownMenuContent className="min-w-48">
           {onFiles ? (
             <DropdownMenuItem onSelect={onFiles}>Files</DropdownMenuItem>
+          ) : null}
+          {onUsage ? (
+            <DropdownMenuItem onSelect={onUsage}>Usage</DropdownMenuItem>
           ) : null}
           {onOpen ? (
             <DropdownMenuItem onSelect={onOpen}>Open</DropdownMenuItem>
