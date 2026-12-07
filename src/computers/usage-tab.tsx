@@ -100,7 +100,7 @@ export function UsageTab({
         Billed per second while awake. Sleeping is free. Periods use UTC. Costs
         reflect when charges were recorded.
       </p>
-      <p className="m-0 font-mono text-xs text-(--stipe-fg-muted)">{note}</p>
+      <p className="m-0 text-xs text-(--stipe-fg-muted)">{note}</p>
     </section>
   );
 }

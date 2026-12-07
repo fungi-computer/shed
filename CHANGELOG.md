@@ -1,5 +1,13 @@
 # @fungi.computer/shed
 
+## 0.14.5
+
+### Patch Changes
+
+- Changes since 0.14.4:
+
+  - fix(shed): use the body face for the facts line and usage note
+
 ## 0.14.4
 
 ### Patch Changes

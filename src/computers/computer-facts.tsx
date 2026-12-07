@@ -18,10 +18,7 @@ export function ComputerFacts({
   if (shown.length === 0) return null;
   return (
     <p
-      className={cn(
-        "m-0 truncate font-mono text-xs text-(--stipe-fg-muted)",
-        className,
-      )}
+      className={cn("m-0 truncate text-xs text-(--stipe-fg-muted)", className)}
       data-computer-facts
     >
       {shown.join(" · ")}
