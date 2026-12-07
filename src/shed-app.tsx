@@ -15,15 +15,20 @@ import {
   computerProcessSchema,
   describeComputerRefusal,
   type ComputerInstrumentSnapshot,
+  type ComputerRuntimeState,
 } from "@fungi.computer/agar/computer";
 import { Option, Schema } from "effect";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { Button } from "@fungi.computer/caps/components/button";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { computerStateKind, forgetComputerStates } from "./failure.js";
+import { useFailureOnScreen } from "./use-failure-once.js";
 import { useShedProcesses } from "./shed-processes.js";
 import { useShedPorts } from "./shed-ports.js";
 import { ShedDataContext, useShedData } from "./shed-data.js";
 import type { TerminalState } from "./terminal-panel.js";
+import type { TerminalRuntime } from "./terminal-failure.js";
 import { ShellPanel } from "./light-shell/shell-panel.js";
 import { Sigil } from "@fungi.computer/sigils";
 import { CommandRunner } from "./computers/command-runner.js";
@@ -111,16 +116,18 @@ export function ShedApp({ app }: { app: ConnectedApp | null }) {
   );
 }
 
-function requestComputerAccess(app: ShedAppConnection) {
-  void app.ui
-    .requestAppPermissions({
+/** Ask for this window's Computer access; true when the host saved the grant. */
+async function requestComputerAccess(app: ShedAppConnection): Promise<boolean> {
+  try {
+    const outcome = await app.ui.requestAppPermissions({
       // Details and Usage read through computer.list, Files through readFile.
       computers: ["computer.list", "computer.readFile", "computer.execute"],
-    })
-    .catch((cause: unknown) => {
-      reportCatchFailure("Could not open App permissions", cause);
-      return undefined;
     });
+    return outcome === "granted";
+  } catch (cause) {
+    reportCatchFailure("Could not open App permissions", cause);
+    return false;
+  }
 }
 
 function ShedWorkspace({
@@ -134,6 +141,17 @@ function ShedWorkspace({
 }) {
   const computerId = appContext?.computerId ?? null;
   const visible = appContext?.visibility === "visible";
+  // A granted permission replaces this window's capabilities in place, with no
+  // remount: every read that failed for want of access asks again at once.
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      app?.capabilities.subscribe(() => {
+        forgetComputerStates();
+        void queryClient.invalidateQueries();
+      }),
+    [app, queryClient],
+  );
   const {
     query: portQuery,
     ports,
@@ -222,7 +240,7 @@ function ShedWorkspace({
         onAllowAccess={
           app && !appContext.computerAccessGranted
             ? () => {
-                requestComputerAccess(app);
+                void requestComputerAccess(app);
               }
             : undefined
         }
@@ -231,14 +249,18 @@ function ShedWorkspace({
 
   const processRefusal =
     canListProcesses && processQuery.isError
-      ? describeComputerRefusal(processQuery.error)
+      ? {
+          ...describeComputerRefusal(processQuery.error),
+          // The Computer's own state, which the terminal states too.
+          state: computerStateKind(processQuery.error),
+        }
       : null;
   const processFix =
     processRefusal?.action === "retry"
       ? refreshProcesses
       : processRefusal?.action === "grant" && app
         ? () => {
-            requestComputerAccess(app);
+            void requestComputerAccess(app);
           }
         : undefined;
 
@@ -249,6 +271,12 @@ function ShedWorkspace({
         ports: {
           items: ports,
           status: portStatus,
+          failure: portQuery.isError
+            ? {
+                message: describeComputerRefusal(portQuery.error).message,
+                state: computerStateKind(portQuery.error),
+              }
+            : null,
           actions: portActions,
           refresh: canListPorts ? refreshPorts : undefined,
           expose: canListPorts ? (port) => changePort(port, true) : undefined,
@@ -393,6 +421,38 @@ function hostFacts(
   ];
 }
 
+/** What the terminal needs to know of the Computer's runtime. */
+function terminalRuntime(
+  runtime: ComputerRuntimeState | null,
+  start: Readonly<{ run: () => void; pending: boolean }> | null,
+): TerminalRuntime {
+  switch (runtime?.state) {
+    case undefined:
+    case "running":
+      return { kind: "ready" };
+    case "starting":
+      return { kind: "starting" };
+    case "queued":
+      return { kind: "starting", position: runtime.position };
+    case "sleeping": {
+      const asleep: Extract<TerminalRuntime, { kind: "asleep" }> = {
+        kind: "asleep",
+      };
+      if (runtime.reason !== undefined) asleep.reason = runtime.reason;
+      if (start !== null) asleep.wake = start;
+      return asleep;
+    }
+    case "start_failed": {
+      const failed: Extract<TerminalRuntime, { kind: "start_failed" }> = {
+        kind: "start_failed",
+      };
+      if (runtime.reason !== undefined) failed.reason = runtime.reason;
+      if (start !== null) failed.startAgain = start;
+      return failed;
+    }
+  }
+}
+
 /** How long Shed waits for the host's first context before showing an absence. */
 const SETTLE_MS = 400;
 
@@ -410,23 +470,34 @@ function useSettled(ms: number): boolean {
   return settled;
 }
 
-/** Seconds awake, from the terminal's reading and the time since it arrived. */
+/**
+ * Seconds awake, from the terminal's reading and the time since it arrived.
+ * It ticks every second while the Computer is under a minute old, so a fresh
+ * Computer does not sit at "up 1s", and every 30 seconds after that.
+ */
 function useUptime(
   reading: Readonly<{ seconds: number; at: number }> | null,
 ): number | null {
   const [now, setNow] = useState(() => Date.now());
+  const total =
+    reading === null
+      ? null
+      : reading.seconds + Math.max(0, Math.floor((now - reading.at) / 1000));
+  const young = total !== null && total < 60;
   useEffect(() => {
     if (reading === null) return;
-    const timer = setInterval(() => {
-      setNow(Date.now());
-    }, 30_000);
+    setNow(Date.now());
+    const timer = setInterval(
+      () => {
+        setNow(Date.now());
+      },
+      young ? 1_000 : 30_000,
+    );
     return () => {
       clearInterval(timer);
     };
-  }, [reading]);
-  return reading === null
-    ? null
-    : reading.seconds + Math.max(0, Math.floor((now - reading.at) / 1000));
+  }, [reading, young]);
+  return total;
 }
 
 /**
@@ -443,9 +514,12 @@ export function ShedWorkspaceView({
   const data = useShedData();
   const {
     computer,
-    ports: { items: ports, status: portStatus },
+    ports: { items: ports, status: portStatus, failure: portFailure },
     processes: { items: processes },
   } = data;
+  // The terminal card already says the Computer's state; the Preview pane
+  // then says nothing rather than saying it again, or worse, wrongly.
+  const terminalSaysIt = useFailureOnScreen("terminal");
   const snapshot = computer?.snapshot ?? null;
   const liveContext = useStore(app?.context);
   const openRequest = liveContext?.openRequest ?? null;
@@ -508,12 +582,17 @@ export function ShedWorkspaceView({
       setTerminal((current) => ({
         name: status.name,
         state: status.state,
+        // Only an open terminal knows how long the Computer has been up. While
+        // it connects, retries or has failed, the last reading would show a
+        // stale "up 1s" next to a Computer that cannot be reached.
         uptime:
-          status.uptimeSeconds === null
-            ? (current?.uptime ?? null)
-            : current?.uptime?.seconds === status.uptimeSeconds
-              ? current.uptime
-              : { seconds: status.uptimeSeconds, at: Date.now() },
+          status.state !== "open"
+            ? null
+            : status.uptimeSeconds === null
+              ? (current?.uptime ?? null)
+              : current?.uptime?.seconds === status.uptimeSeconds
+                ? current.uptime
+                : { seconds: status.uptimeSeconds, at: Date.now() },
       }));
     },
     [],
@@ -562,7 +641,7 @@ export function ShedWorkspaceView({
               <Button
                 size="sm"
                 onClick={() => {
-                  requestComputerAccess(app);
+                  void requestComputerAccess(app);
                 }}
               >
                 Allow Computer access
@@ -629,7 +708,7 @@ export function ShedWorkspaceView({
       size="sm"
       variant="outline"
       onClick={() => {
-        requestComputerAccess(app);
+        void requestComputerAccess(app);
       }}
     >
       Allow details
@@ -684,6 +763,18 @@ export function ShedWorkspaceView({
                   label: "Preview",
                   content: (
                     <PreviewPane
+                      silent={
+                        !terminalSaysIt
+                          ? null
+                          : portFailure?.state === "denied"
+                            ? "Waiting for access."
+                            : runtime?.state === "starting" ||
+                                runtime?.state === "queued" ||
+                                (portFailure?.state ?? null) !== null
+                              ? "Waiting for your Computer."
+                              : null
+                      }
+                      failure={portFailure?.message ?? null}
                       quiet={
                         runtime && runtime.state !== "running" ? (
                           <RuntimeNote
@@ -721,6 +812,7 @@ export function ShedWorkspaceView({
                       ports={ports}
                       onPreview={openPreview}
                       focusProcess={processNavigation}
+                      active={tab === "processes"}
                     />
                   ),
                 },
@@ -779,6 +871,9 @@ export function ShedWorkspaceView({
               key={computerId}
               app={app}
               computerId={computerId}
+              runtime={terminalRuntime(runtime, start)}
+              allowAccess={() => requestComputerAccess(app)}
+              appHidden={liveContext?.visibility === "hidden"}
               onStatusChange={onTerminalStatus}
               commandRequest={
                 terminalCommand?.computerId === computerId

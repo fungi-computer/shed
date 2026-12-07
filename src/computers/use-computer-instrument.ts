@@ -1,6 +1,6 @@
 import { AppError } from "@fungi.computer/agar";
 import { toast } from "@fungi.computer/caps/components/toaster";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   computerInstrumentControl,
   computerInstrumentRead,
@@ -17,6 +17,7 @@ import {
 } from "@fungi.computer/agar/query";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { reportCatchFailure } from "../failure.js";
+import { useReportFailureOnce } from "../use-failure-once.js";
 
 /**
  * The selected Computer's name, runtime state and internet access, where the
@@ -66,14 +67,19 @@ export function useComputerInstrument(app: QueryApp | null, visible: boolean) {
         : FACTS_POLL_MS
       : false,
   });
-  useEffect(() => {
-    if (query.isError)
-      reportCatchFailure("Could not read this Computer", query.error);
-  }, [query.isError, query.error]);
-  useEffect(() => {
-    if (usage.isError)
-      reportCatchFailure("Could not read Computer usage", usage.error);
-  }, [usage.isError, usage.error]);
+  const instrumentComputer = app?.context.get().computerId ?? null;
+  useReportFailureOnce(
+    "instrument",
+    "Could not read this Computer",
+    query,
+    instrumentComputer,
+  );
+  useReportFailureOnce(
+    "usage",
+    "Could not read Computer usage",
+    usage,
+    instrumentComputer,
+  );
   const stop = useMutation({
     mutationKey: queryKeys.of(app, "instrument-stop"),
     mutationFn: () => {

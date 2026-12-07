@@ -1,6 +1,17 @@
 import { KeycapButton } from "@fungi.computer/caps/components/keycap";
 import { toast } from "@fungi.computer/caps/components/toaster";
-import { reportCaughtError, reportCatchFailure } from "./failure.js";
+import {
+  failureReason,
+  isComputerDenied,
+  isComputerUnreachable,
+  reportCaughtError,
+  reportCatchFailure,
+  setFailureOnScreen,
+} from "./failure.js";
+import {
+  terminalFailureCopy,
+  type TerminalRuntime,
+} from "./terminal-failure.js";
 import type { AppRoot } from "@fungi.computer/agar";
 import {
   openComputerTerminal,
@@ -37,6 +48,8 @@ export type TerminalStatus = Readonly<{
   name: string | null;
   state: TerminalState;
   information: ComputerTerminalInformation | null;
+  /** A connect is being retried after the Computer did not answer. */
+  retrying: boolean;
 }>;
 
 /** Present when the light shell fronts this terminal; absent means full only. */
@@ -72,6 +85,8 @@ export type TerminalFilmHandle = Pick<
   readonly paint: () => Promise<void>;
 };
 
+const READY: TerminalRuntime = { kind: "ready" };
+
 export function TerminalPanel({
   app,
   computerId,
@@ -81,8 +96,17 @@ export function TerminalPanel({
   onTerminalReady,
   openRuntimeSetup,
   commandRequest,
+  runtime = READY,
+  allowAccess,
+  appHidden = false,
 }: {
   commandRequest?: Readonly<{ id: number; command: string }> | null;
+  /** What the Computer is doing, when its details are known. */
+  runtime?: TerminalRuntime;
+  /** Ask the host for this window's Computer access; true when it was granted. */
+  allowAccess?: () => Promise<boolean>;
+  /** The App window is not visible: automatic retries wait for it. */
+  appHidden?: boolean;
   app: Pick<AppRoot, "capabilities">;
   computerId: string;
   screen?: ReactNode;
@@ -109,12 +133,130 @@ export function TerminalPanel({
   const [terminalReady, setTerminalReady] = useState(false);
   const [state, setState] = useState<TerminalState>("starting");
   const [retry, setRetry] = useState(0);
+  // The last connect failed because the Computer did not answer (booting or
+  // restarting), so asking again is the fix and Shed does it by itself.
+  const [unreachable, setUnreachable] = useState(false);
+  const [attempts, setAttempts] = useState(0);
+  // The connect failure in one plain sentence, for causes that are not a
+  // Computer that did not answer. The panel names it; no toast repeats it.
+  const [failureCause, setFailureCause] = useState<string | null>(null);
+  // The connect failed because this window may not use the Computer.
+  const [denied, setDenied] = useState(false);
+  const [allowing, setAllowing] = useState(false);
+  const deniedNow = useRef(false);
+  deniedNow.current = denied;
+  const retryNow = () => {
+    setState("starting");
+    if (!terminalReady) setDisplayRetry((value) => value + 1);
+    else setRetry((value) => value + 1);
+  };
   const [computerName, setComputerName] = useState<string | null>(null);
   const [information, setInformation] =
     useState<ComputerTerminalInformation | null>(null);
+  // The card stays through automatic retries: only an open terminal ends it.
+  // After a grant the terminal connects again; the quiet around it holds until
+  // it opens or fails afresh.
+  const [afterGrant, setAfterGrant] = useState(false);
+  const retrying = state === "starting" && unreachable;
+  const connectingAfterGrant = state === "starting" && afterGrant;
   useEffect(() => {
-    onStatusChange?.({ name: computerName, state, information });
-  }, [computerName, state, information, onStatusChange]);
+    onStatusChange?.({ name: computerName, state, information, retrying });
+  }, [computerName, state, information, retrying, onStatusChange]);
+  // Access was granted (the request resolved, or the host replaced this
+  // window's capabilities in place): connect again at once, once.
+  const reconnectAfterGrant = () => {
+    if (!deniedNow.current) return;
+    deniedNow.current = false;
+    setAfterGrant(true);
+    setDenied(false);
+    setFailureCause(null);
+    setAttempts(0);
+    setState("starting");
+    setRetry((value) => value + 1);
+  };
+  const allow = async (ask: () => Promise<boolean>) => {
+    setAllowing(true);
+    try {
+      if (await ask()) reconnectAfterGrant();
+    } finally {
+      setAllowing(false);
+    }
+  };
+  const reconnectRef = useRef(reconnectAfterGrant);
+  reconnectRef.current = reconnectAfterGrant;
+  useEffect(() => {
+    if (!denied) return;
+    return app.capabilities.subscribe(() => {
+      reconnectRef.current();
+    });
+  }, [denied, app]);
+  const failure = terminalFailureCopy({
+    runtime,
+    unreachable,
+    cause: failureCause,
+    denied: !denied
+      ? null
+      : allowAccess === undefined
+        ? "unavailable"
+        : {
+            run: () => {
+              void allow(allowAccess);
+            },
+            pending: allowing,
+          },
+  });
+  const failureShown = (state === "failed" || retrying) && !screen;
+  // The panel says the Computer's state in place, from the first failure until
+  // a terminal opens, so no toast joins it, not even between retries.
+  const claimed =
+    state === "failed" || retrying || connectingAfterGrant || allowing;
+  useEffect(() => {
+    setFailureOnScreen("terminal", claimed);
+    return () => {
+      setFailureOnScreen("terminal", false);
+    };
+  }, [claimed]);
+  // A hidden tab is not retried: nobody is looking, and a retry loop there
+  // only spends the Computer's attention.
+  const [tabHidden, setHidden] = useState(() => document.hidden);
+  const hidden = tabHidden || appHidden;
+  useEffect(() => {
+    const sync = () => {
+      setHidden(document.hidden);
+    };
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
+  // A Computer that did not answer while it should be up is asked again by
+  // itself after a growing pause. A starting, sleeping or failed Computer is
+  // never hammered: its own state says what has to happen first.
+  useEffect(() => {
+    if (state !== "failed" || !failure.autoRetry || hidden) return;
+    const timer = setTimeout(
+      () => {
+        setAttempts((value) => value + 1);
+        setState("starting");
+        setRetry((value) => value + 1);
+      },
+      Math.min(30_000, 2_000 * 2 ** attempts),
+    );
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [state, failure.autoRetry, attempts, hidden]);
+  // The Computer finished coming up: connect at once rather than on a pause.
+  const lastKind = useRef(runtime.kind);
+  useEffect(() => {
+    const came = lastKind.current !== "ready" && runtime.kind === "ready";
+    lastKind.current = runtime.kind;
+    if (came && state === "failed") {
+      setAttempts(0);
+      setState("starting");
+      setRetry((value) => value + 1);
+    }
+  }, [runtime.kind, state]);
   useEffect(() => {
     if (!terminalReady || !onTerminalReady) return;
     // Resolve the current terminal on every operation: theme/width changes
@@ -659,6 +801,11 @@ export function TerminalPanel({
         setComputerName(opened.information.computerName);
         setInformation(opened.information);
         const activeReader = attach(opened);
+        setUnreachable(false);
+        setDenied(false);
+        setAfterGrant(false);
+        setFailureCause(null);
+        setAttempts(0);
         setState("open");
         await pump(opened, activeReader);
       } catch (cause) {
@@ -666,7 +813,13 @@ export function TerminalPanel({
           reportCaughtError(cause);
           return;
         }
-        reportCatchFailure("The terminal operation failed", cause);
+        // The panel states this failure in place, so it never also toasts:
+        // one failure, shown once.
+        const waiting = isComputerUnreachable(cause);
+        setUnreachable(waiting);
+        setDenied(isComputerDenied(cause));
+        setAfterGrant(false);
+        setFailureCause(waiting ? null : `${failureReason(cause)}.`);
         setState("failed");
       }
     };
@@ -838,50 +991,76 @@ export function TerminalPanel({
           </div>
         </>
       ) : null}
-      {!screen && state === "failed" && (
+      {failureShown && (
         <div className="absolute inset-0 flex overflow-auto bg-base-200 p-4">
           <EmptyState
             className="m-auto max-w-[28rem]"
             variant="hint"
-            title="Terminal could not connect"
-            description="Retry the connection, or open Computer settings to check the runtime."
-            primaryAction={{
-              label: "Retry",
-              onSelect: () => {
-                setState("starting");
-                if (!terminalReady) setDisplayRetry((value) => value + 1);
-                else setRetry((value) => value + 1);
-              },
-            }}
-            actions={
-              openRuntimeSetup ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  loading={setupWaiting}
-                  onClick={() => {
-                    setSetupWaiting(true);
-                    void openRuntimeSetup().then(
-                      (outcome) => {
-                        setSetupWaiting(false);
-                        if (outcome === "unavailable")
-                          toast.error(
-                            "Open System Settings → Computers from the desktop menu.",
-                          );
-                      },
-                      (cause: unknown) => {
-                        setSetupWaiting(false);
-                        reportCatchFailure(
-                          "Could not open Computer settings",
-                          cause,
-                        );
-                      },
-                    );
-                  }}
-                >
-                  Open settings
-                </Button>
+            title={failure.title}
+            description={failure.description}
+            visual={
+              failure.progress || retrying ? (
+                <Loader size="sm" tone="primary" label="Computer starting" />
               ) : undefined
+            }
+            primaryAction={
+              failure.manualRetry && !failure.autoRetry
+                ? { label: "Retry", onSelect: retryNow }
+                : undefined
+            }
+            actions={
+              failure.progress ? undefined : (
+                <>
+                  {failure.action ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      loading={failure.action.pending}
+                      onClick={failure.action.run}
+                    >
+                      {failure.action.label}
+                    </Button>
+                  ) : null}
+                  {failure.autoRetry ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      loading={retrying}
+                      onClick={retryNow}
+                    >
+                      Retry
+                    </Button>
+                  ) : null}
+                  {openRuntimeSetup && failure.manualRetry ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      loading={setupWaiting}
+                      onClick={() => {
+                        setSetupWaiting(true);
+                        void openRuntimeSetup().then(
+                          (outcome) => {
+                            setSetupWaiting(false);
+                            if (outcome === "unavailable")
+                              toast.error(
+                                "Open System Settings → Computers from the desktop menu.",
+                              );
+                          },
+                          (cause: unknown) => {
+                            setSetupWaiting(false);
+                            reportCatchFailure(
+                              "Could not open Computer settings",
+                              cause,
+                            );
+                          },
+                        );
+                      }}
+                    >
+                      Open settings
+                    </Button>
+                  ) : null}
+                </>
+              )
             }
           />
         </div>

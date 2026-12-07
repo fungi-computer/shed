@@ -1,5 +1,4 @@
-import { useEffect } from "react";
-import { reportCatchFailure } from "./failure.js";
+import { useReportFailureOnce } from "./use-failure-once.js";
 import { AppError } from "@fungi.computer/agar";
 import {
   computerPorts,
@@ -59,9 +58,12 @@ export function useShedPorts(app: QueryApp | null, visible: boolean) {
         ? 10_000
         : false,
   });
-  useEffect(() => {
-    if (query.isError) reportCatchFailure("Could not list ports", query.error);
-  }, [query.isError, query.errorUpdatedAt, query.error]);
+  useReportFailureOnce(
+    "ports",
+    "Could not list ports",
+    query,
+    app?.context.get().computerId ?? null,
+  );
   const handle = enabled ? app.capabilities.require(computerPorts) : null;
   const mutation = useMutation({
     mutationKey: queryKey,

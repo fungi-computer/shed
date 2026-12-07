@@ -1,5 +1,36 @@
 # @fungi.computer/shed
 
+## 0.14.4
+
+### Patch Changes
+
+- Changes since 0.14.3:
+
+  - fix(hub): keep service stop's 503 and drop the unreachable stop_exhausted
+  - fix(shed): hold the quiet through the reconnect after a grant
+  - fix(hub): answer every Stop 503 with JSON and name a refusal truthfully
+  - fix(shed): reconnect the terminal and re-poll once access is granted
+  - fix(shed): ask for access without a redundant guard
+  - fix(shed): say a missing permission once and give the queue one count
+  - fix(shed): keep one Computer message across retries and show the full page
+    proof
+  - fix(agar): read a Computer 503 body without a dropped catch
+  - fix(shed): state each Computer failure once and match the Computer's own
+    state
+  - fix(shed): show progress while the Computer starts
+  - fix(shed): state an unanswered Computer in place, not also in a toast
+  - fix(shed): show an unanswered Computer once and reconnect by itself
+  - fix(shed): preserve Computer Stop failure causes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.2.0
+  - @fungi.computer/agar@0.38.0
+  - @fungi.computer/caps@0.18.0
+  - @fungi.computer/braid@0.6.44
+  - @fungi.computer/computer-contract@0.6.28
+
 ## 0.14.3
 
 ### Patch Changes

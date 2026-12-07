@@ -36,6 +36,8 @@ export function PreviewPane({
   onPortChange,
   onExpose,
   quiet,
+  silent = null,
+  failure = null,
 }: {
   ports: readonly PreviewPort[] | null;
   status: ComputerPortsStatus;
@@ -47,10 +49,25 @@ export function PreviewPane({
   onExpose?: (() => void) | undefined;
   /** A state that replaces the frame, such as a sleeping Computer. */
   quiet?: ReactNode;
+  /**
+   * The terminal already says why nothing can be shown, so this pane keeps to
+   * one dimmed line of what it waits for.
+   */
+  silent?: string | null;
+  /** Why the ports cannot be listed, when listing failed. */
+  failure?: string | null;
 }) {
   const [revision, setRevision] = useState(0);
   const preview =
     ports?.find((item) => item.port === port) ?? ports?.[0] ?? null;
+  if (silent !== null)
+    return (
+      <PreviewQuiet>
+        <p className="m-0 text-sm text-(--stipe-fg-muted) opacity-60">
+          {silent}
+        </p>
+      </PreviewQuiet>
+    );
   if (quiet) return <PreviewQuiet>{quiet}</PreviewQuiet>;
   if (status === "not-configured")
     return (
@@ -76,14 +93,15 @@ export function PreviewPane({
               : "Nothing to preview yet"
           }
           action={
-            onExpose && status !== "unavailable" ? (
+            onExpose && status !== "unavailable" && failure === null ? (
               <Button size="sm" variant="outline" onClick={onExpose}>
                 Expose a port
               </Button>
             ) : null
           }
         >
-          Start a web server, then expose its port to see it here.
+          {failure ??
+            "Start a web server, then expose its port to see it here."}
         </PreviewNote>
       </PreviewQuiet>
     );

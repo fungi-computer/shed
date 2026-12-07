@@ -18,7 +18,7 @@ export function computerStateTone(runtime: ComputerRuntimeState): StatusTone {
   return tones[runtime.state];
 }
 
-/** The one word for a runtime state: "Queued · position 2" names its place. */
+/** The one word for a runtime state: "Queued · 1 ahead" counts the starts in front. */
 export function computerStateWord(runtime: ComputerRuntimeState): string {
   switch (runtime.state) {
     case "running":
@@ -28,7 +28,9 @@ export function computerStateWord(runtime: ComputerRuntimeState): string {
     case "starting":
       return "Starting";
     case "queued":
-      return `Queued · position ${String(runtime.position)}`;
+      return runtime.position <= 1
+        ? "Queued · next"
+        : `Queued · ${String(runtime.position - 1)} ahead`;
     case "start_failed":
       return "Start failed";
   }

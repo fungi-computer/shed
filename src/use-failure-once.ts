@@ -1,0 +1,63 @@
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  clearComputerUnreachable,
+  computerStateGeneration,
+  failureOnScreen,
+  reportCatchFailure,
+  subscribeFailureOnScreen,
+} from "./failure.js";
+
+/** Whether the surface registered under `key` says its failure in place right now. */
+export function useFailureOnScreen(key: string): boolean {
+  return useSyncExternalStore(subscribeFailureOnScreen, () =>
+    failureOnScreen(key),
+  );
+}
+
+/**
+ * Report a polled read's failure once per streak. A read that fails every few
+ * seconds says so on its first failure only; the streak ends when a read
+ * succeeds, or when `scope` (the selected Computer) changes. Callers that show
+ * the same failure in place tell `setFailureOnScreen` under the same `key`.
+ */
+export function useReportFailureOnce(
+  key: string,
+  message: string,
+  read: Readonly<{ isError: boolean; isSuccess: boolean; error: unknown }>,
+  scope: string | null,
+): void {
+  const reportedFor = useRef<{ scope: string | null } | null>(null);
+  // A new generation (access was granted) ends every streak.
+  const generation = useSyncExternalStore(
+    subscribeFailureOnScreen,
+    computerStateGeneration,
+  );
+  const lastGeneration = useRef(generation);
+  const { isError, isSuccess, error } = read;
+  useEffect(() => {
+    const reported = reportedFor.current;
+    if (lastGeneration.current !== generation) {
+      lastGeneration.current = generation;
+      reportedFor.current = null;
+    } else if (reported !== null && reported.scope !== scope) {
+      reportedFor.current = null;
+      clearComputerUnreachable(key);
+    }
+    if (!isError) {
+      if (isSuccess && reportedFor.current !== null) {
+        reportedFor.current = null;
+        clearComputerUnreachable(key);
+      }
+      return;
+    }
+    if (reportedFor.current !== null) return;
+    reportedFor.current = { scope };
+    reportCatchFailure(message, error, key);
+  }, [key, message, isError, isSuccess, error, scope, generation]);
+  useEffect(
+    () => () => {
+      clearComputerUnreachable(key);
+    },
+    [key],
+  );
+}

@@ -7,6 +7,7 @@ import {
   type TerminalState,
   type TerminalStatus,
 } from "../terminal-panel.js";
+import type { TerminalRuntime } from "../terminal-failure.js";
 import { runLightCommand } from "./connector.js";
 
 /**
@@ -22,7 +23,13 @@ export function ShellPanel({
   onStatusChange,
   openRuntimeSetup,
   commandRequest,
+  runtime,
+  allowAccess,
+  appHidden,
 }: {
+  runtime?: TerminalRuntime;
+  allowAccess?: () => Promise<boolean>;
+  appHidden?: boolean;
   commandRequest?: Readonly<{ id: number; command: string }> | null;
   app: Pick<AppRoot, "capabilities">;
   computerId: string;
@@ -37,6 +44,7 @@ export function ShellPanel({
 }) {
   const [terminalState, setTerminalState] = useState<TerminalState>("starting");
   const [hasInformation, setHasInformation] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   const handleTerminalStatus = useCallback(
     (status: TerminalStatus) => {
@@ -46,6 +54,7 @@ export function ShellPanel({
         uptimeSeconds: status.information?.uptimeSeconds ?? null,
       });
       setHasInformation(status.information !== null);
+      setRetrying(status.retrying);
       setTerminalState(status.state);
     },
     [onStatusChange],
@@ -61,7 +70,7 @@ export function ShellPanel({
   // overlay instead of a spinner with no way out.
   const startingScreen =
     screen ??
-    (!hasInformation && terminalState === "starting" ? (
+    (!hasInformation && terminalState === "starting" && !retrying ? (
       <div className="grid h-full min-h-0 flex-1 place-items-center">
         <Loader size="sm" tone="primary" label="Starting shell" />
       </div>
@@ -76,6 +85,9 @@ export function ShellPanel({
       onStatusChange={handleTerminalStatus}
       openRuntimeSetup={openRuntimeSetup}
       commandRequest={commandRequest}
+      runtime={runtime}
+      allowAccess={allowAccess}
+      appHidden={appHidden}
     />
   );
 }

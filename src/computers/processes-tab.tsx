@@ -21,7 +21,8 @@ import { reorderKeyAttribute } from "@fungi.computer/caps/lib/reorder-motion";
 import { Copy, MoreHorizontal, Rss, Square } from "lucide-react";
 import { Option, Schema } from "effect";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { reportCatchFailure } from "../failure.js";
+import { reportCatchFailure, setFailureOnScreen } from "../failure.js";
+import { useFailureOnScreen } from "../use-failure-once.js";
 import type { ShedData } from "../shed-data.js";
 import { formatDuration } from "./computer-model.js";
 import { PreviewNote, type PreviewPort } from "./preview-pane.js";
@@ -94,6 +95,7 @@ export function ProcessesTab({
   ports,
   onPreview,
   focusProcess = null,
+  active = true,
   placeholder = "Start a background command",
   submitLabel = "Start",
 }: {
@@ -102,6 +104,8 @@ export function ProcessesTab({
   onPreview: (port: PreviewPort) => void;
   /** Bring one process into view for a host navigation. */
   focusProcess?: Readonly<{ requestId: string; processId: string }> | null;
+  /** This tab is the one on screen; only then does its note stand for the failure. */
+  active?: boolean;
   placeholder?: string;
   submitLabel?: string;
 }) {
@@ -168,6 +172,18 @@ export function ProcessesTab({
     }
     run({ command: trimmed, port: decoded });
   };
+  // With no list to show, this tab says the failure itself; a toast would say
+  // it twice.
+  const noteShown = active && processes === null && error !== null;
+  // The terminal already says the Computer's state; this note says what it
+  // means for this list instead of repeating the sentence.
+  const terminalSaysIt = useFailureOnScreen("terminal");
+  useEffect(() => {
+    setFailureOnScreen("processes", noteShown);
+    return () => {
+      setFailureOnScreen("processes", false);
+    };
+  }, [noteShown]);
   const selectedId = output?.processId ?? null;
   const selected =
     output?.data?.process ??
@@ -194,7 +210,11 @@ export function ProcessesTab({
             ) : null
           }
         >
-          {error.message}
+          {error.state !== null && terminalSaysIt
+            ? error.state === "denied"
+              ? "Allowing access lists them here."
+              : "Shed lists processes again once your Computer answers."
+            : error.message}
         </PreviewNote>
       );
     if (processes === null || processes.length === 0)

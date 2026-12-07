@@ -6,6 +6,7 @@ import type {
   ComputerRefusal,
   ComputerPorts,
 } from "@fungi.computer/agar/computer";
+import type { ComputerStateKind } from "./failure.js";
 import { createContext, useContext } from "react";
 import type {
   PortAction,
@@ -41,6 +42,8 @@ export type ShedData = {
   ports: {
     items: ComputerPorts["ports"] | null;
     status: ComputerPortsStatus;
+    /** Why the ports cannot be listed, in plain words, when listing failed. */
+    failure?: { message: string; state: ComputerStateKind | null } | null;
     actions?: ReadonlyMap<number, PortAction>;
     refresh?: () => void | Promise<void>;
     expose?: (port: number) => PortChangeResult | Promise<PortChangeResult>;
@@ -50,7 +53,7 @@ export type ShedData = {
     items: readonly ComputerProcess[] | null;
     loading: boolean;
     /** Why the inventory cannot be read, in plain words, or null when it can. */
-    error: ComputerRefusal | null;
+    error: (ComputerRefusal & { state: ComputerStateKind | null }) | null;
     /** The one action that fixes `error`, when this window can offer it. */
     fix?: () => void | Promise<void>;
     actions?: ReadonlyMap<string, ProcessAction>;

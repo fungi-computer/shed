@@ -1,7 +1,9 @@
+import { Option, Schema } from "effect";
 import * as Redacted from "effect/Redacted";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import { typedFailureMessage } from "@fungi.computer/agar/errors";
 import { describeComputerRefusal } from "@fungi.computer/agar/computer";
+import { computerUnreachableMessage } from "@fungi.computer/agar/computer-contracts";
 import type { RunCommandRefusal } from "./light-shell/run-command-contract.js";
 
 /** A Computer refusal a Shed App method returned, carried to the one toast. */
@@ -22,13 +24,227 @@ export class ComputerDeclined extends Error {
  */
 export function failureMessage(what: string, cause: unknown): string {
   if (cause instanceof ComputerDeclined) return `${what}: ${cause.message}`;
+  if (isUnexplainedHostFailure(cause))
+    return `${what}: ${unexplainedHostFailure}.`;
   return typedFailureMessage(what, cause);
 }
 
-export function reportCatchFailure(message: string, cause: unknown): void {
+/** What a final host failure with no stated cause says, in place of reload advice. */
+const unexplainedHostFailure =
+  "The host could not complete this request and gave no reason";
+
+/** The one notice every "the Computer is in some state" failure shares. */
+const COMPUTER_STATE_TOAST_ID = "shed-computer-state";
+
+const hostFailureSchema = Schema.Struct({
+  name: Schema.Literal("AppError"),
+  code: Schema.Literal("HOST_FAILURE"),
+  retryable: Schema.Boolean,
+  reason: Schema.optional(Schema.String),
+  detail: Schema.optional(Schema.String),
+});
+
+const accessFailureSchema = Schema.Struct({
+  name: Schema.Literal("AppError"),
+  code: Schema.Literals(["CAPABILITY_DENIED", "CAPABILITY_REVOKED"]),
+});
+
+/** What a failure says about the Computer, when it says anything. */
+export type ComputerStateKind = "unreachable" | "waiting" | "stated" | "denied";
+
+type ComputerState = Readonly<{
+  /** The sentence the one notice shows. */
+  text: string;
+  /**
+   * What the state is, so the notice picks its tone from this and never from
+   * its words: the Computer did not answer, is on its way (news, not an
+   * error), stated a final cause, or this window may not use it.
+   */
+  kind: ComputerStateKind;
+}>;
+
+/** What every surface says when this window's Computer access is gone or missing. */
+const computerAccessMessage = "This App needs permission to use this Computer.";
+
+/**
+ * The Computer's state as a failure states it: a retryable host failure with
+ * no stated cause is a Computer that did not answer; one that states its own
+ * sentence (starting, queued, did not start, full) says that; a denied or
+ * revoked capability is a missing permission. A failure with a closed `reason`
+ * is an App failure and is worded by that reason instead.
+ */
+function computerState(cause: unknown): ComputerState | null {
+  if (isComputerDenied(cause))
+    return { text: computerAccessMessage, kind: "denied" };
+  const decoded = Schema.decodeUnknownOption(hostFailureSchema)(cause);
+  if (Option.isNone(decoded) || decoded.value.reason !== undefined) return null;
+  const { detail, retryable } = decoded.value;
+  if (detail !== undefined && detail.trim() !== "")
+    return { text: detail, kind: retryable ? "waiting" : "stated" };
+  return retryable
+    ? {
+        text: `${computerUnreachableMessage} Shed keeps trying.`,
+        kind: "unreachable",
+      }
+    : null;
+}
+
+/** This window's access to the Computer is missing or was revoked. */
+export function isComputerDenied(cause: unknown): boolean {
+  return Option.isSome(Schema.decodeUnknownOption(accessFailureSchema)(cause));
+}
+
+/** A final host failure that states no cause: never worded as reload advice. */
+function isUnexplainedHostFailure(cause: unknown): boolean {
+  const decoded = Schema.decodeUnknownOption(hostFailureSchema)(cause);
+  return (
+    Option.isSome(decoded) &&
+    !decoded.value.retryable &&
+    decoded.value.reason === undefined &&
+    decoded.value.detail === undefined
+  );
+}
+
+/**
+ * True when the host (or the Computer behind it) did not answer and said no
+ * more: a retryable host failure with no stated cause. Trying again later is
+ * the right answer, so the terminal retries by itself.
+ */
+export function isComputerUnreachable(cause: unknown): boolean {
+  const decoded = Schema.decodeUnknownOption(hostFailureSchema)(cause);
+  return (
+    Option.isSome(decoded) &&
+    decoded.value.retryable &&
+    decoded.value.reason === undefined &&
+    decoded.value.detail === undefined
+  );
+}
+
+// Surfaces that already say a failure in place (the terminal panel, the
+// Processes note), so the same failure is not also a toast.
+const onScreen = new Set<string>();
+// What each caller currently says about the Computer.
+const computerStates = new Map<string, ComputerState>();
+let shownState: ComputerState | null = null;
+let syncQueued = false;
+
+/**
+ * Decide the shared notice after the current commit's effects have all run:
+ * a surface and a poll can change in the same render, and the notice follows
+ * their final state rather than the order their effects ran in.
+ */
+function syncComputerNotice(): void {
+  if (syncQueued) return;
+  syncQueued = true;
+  queueMicrotask(() => {
+    syncQueued = false;
+    applyComputerNotice();
+  });
+}
+
+function applyComputerNotice(): void {
+  const open = !onScreen.has("terminal");
+  const wanted = open
+    ? ([...computerStates].filter(([key]) => !onScreen.has(key)).at(-1)?.[1] ??
+      null)
+    : null;
+  if (wanted === null) {
+    if (shownState !== null) toast.dismiss(COMPUTER_STATE_TOAST_ID);
+  } else if (wanted.text !== shownState?.text) {
+    const options = { id: COMPUTER_STATE_TOAST_ID, closeButton: true };
+    // A Computer that is on its way (starting, queued) is news, not an error.
+    if (wanted.kind === "waiting") toast.info(wanted.text, options);
+    else toast.error(wanted.text, options);
+  }
+  shownState = wanted;
+}
+
+const onScreenListeners = new Set<() => void>();
+
+/** A surface says it shows (or no longer shows) its failure in place. */
+export function setFailureOnScreen(key: string, shown: boolean): void {
+  if (onScreen.has(key) === shown) return;
+  if (shown) onScreen.add(key);
+  else onScreen.delete(key);
+  syncComputerNotice();
+  for (const listener of onScreenListeners) listener();
+}
+
+let generation = 0;
+
+/** Bumps when `forgetComputerStates` runs, so polled reads begin new streaks. */
+export function computerStateGeneration(): number {
+  return generation;
+}
+
+/**
+ * The window's capabilities were replaced (access granted): what each read
+ * said about the Computer is out of date. Forget it all, and let every read
+ * that still fails report afresh.
+ */
+export function forgetComputerStates(): void {
+  computerStates.clear();
+  generation += 1;
+  syncComputerNotice();
+  for (const listener of onScreenListeners) listener();
+}
+
+/** Whether `key`'s surface says its failure in place right now. */
+export function failureOnScreen(key: string): boolean {
+  return onScreen.has(key);
+}
+
+export function subscribeFailureOnScreen(listener: () => void): () => void {
+  onScreenListeners.add(listener);
+  return () => {
+    onScreenListeners.delete(listener);
+  };
+}
+
+/** What a failure says about the Computer, so surfaces that say it too stay quiet. */
+export function computerStateKind(cause: unknown): ComputerStateKind | null {
+  return computerState(cause)?.kind ?? null;
+}
+
+/** A call for `key` reached the Computer again; its share of the notice ends. */
+export function clearComputerUnreachable(key: string): void {
+  computerStates.delete(key);
+  syncComputerNotice();
+}
+
+/**
+ * Report a failure as one toast. A Computer that did not answer shares one
+ * notice across every call (`key` names the caller); a surface that shows its
+ * failure in place passes its key to {@link setFailureOnScreen} and gets none.
+ */
+export function reportCatchFailure(
+  message: string,
+  cause: unknown,
+  key: string = message,
+): void {
   reportCaughtError(cause);
+  const state = computerState(cause);
+  if (state !== null) {
+    computerStates.set(key, state);
+    syncComputerNotice();
+    return;
+  }
+  if (onScreen.has(key)) return;
   const shown = failureMessage(message, cause);
   toast.error(shown, { id: shown, closeButton: true });
+}
+
+/**
+ * One phrase naming why a failure happened, with no title and no final
+ * period, for a surface that already shows what failed. Redacts like
+ * {@link failureMessage}: only a decoded cause is worded.
+ */
+export function failureReason(cause: unknown): string {
+  if (cause instanceof ComputerDeclined)
+    return cause.message.replace(/\.$/u, "");
+  const state = computerState(cause);
+  if (state !== null) return state.text.replace(/\.$/u, "");
+  return failureMessage("", cause).replace(/^: /u, "").replace(/\.$/u, "");
 }
 
 export function reportCaughtError(cause: unknown): void {

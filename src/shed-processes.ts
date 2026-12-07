@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { replayKey } from "@fungi.computer/cairn";
 import { reportCatchFailure } from "./failure.js";
+import { useReportFailureOnce } from "./use-failure-once.js";
 import type { ShedProcessCommand } from "./shed-data.js";
 import { AppError } from "@fungi.computer/agar";
 import {
@@ -87,20 +88,29 @@ export function useShedProcesses(app: QueryApp | null, visible: boolean) {
     refetchInterval: (query) =>
       !visible
         ? false
-        : query.state.data?.processes.some(
-              (process) => process.state === "running",
-            )
-          ? 1_000
-          : 10_000,
+        : query.state.status === "error"
+          ? // A Computer that did not answer is asked again slowly, not every second.
+            10_000
+          : query.state.data?.processes.some(
+                (process) => process.state === "running",
+              )
+            ? 1_000
+            : 10_000,
   });
-  useEffect(() => {
-    if (query.isError)
-      reportCatchFailure("Could not refresh processes", query.error);
-  }, [query.isError, query.errorUpdatedAt, query.error]);
-  useEffect(() => {
-    if (outputQuery.isError)
-      reportCatchFailure("Could not read command output", outputQuery.error);
-  }, [outputQuery.isError, outputQuery.errorUpdatedAt, outputQuery.error]);
+  // One failure is shown once per streak and per Computer. The Processes tab
+  // says it in place when it has no list to show, so no toast joins its note.
+  useReportFailureOnce(
+    "processes",
+    "Could not refresh processes",
+    query,
+    computerId,
+  );
+  useReportFailureOnce(
+    "process-output",
+    "Could not read command output",
+    outputQuery,
+    computerId,
+  );
   // Capture this Computer's handle before a selection change can replace it.
   const handle = enabled ? app.capabilities.require(computerProcesses) : null;
   const stop = useMutation({
