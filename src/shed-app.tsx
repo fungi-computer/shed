@@ -9,9 +9,14 @@ import {
 import { useStore } from "@fungi.computer/agar/react";
 import type { WhistleCommand } from "@fungi.computer/whistle";
 import {
+  computerInstrumentControl,
   computerInstrumentRead,
   computerList,
+  computerPorts,
+  computerProcesses,
+  computerReadFile,
   computerTerminal,
+  computerWriteFile,
   computerProcessSchema,
   describeComputerRefusal,
   type ComputerInstrumentSnapshot,
@@ -21,8 +26,19 @@ import { Option, Schema } from "effect";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { Button } from "@fungi.computer/caps/components/button";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { computerStateKind, forgetComputerStates } from "./failure.js";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  computerStateGeneration,
+  computerStateKind,
+  forgetComputerStates,
+  subscribeFailureOnScreen,
+} from "./failure.js";
 import { useFailureOnScreen } from "./use-failure-once.js";
 import { useShedProcesses } from "./shed-processes.js";
 import { useShedPorts } from "./shed-ports.js";
@@ -56,7 +72,8 @@ const readProcessId = Schema.decodeUnknownOption(
 export type ShedAppConnection = Pick<
   AppRoot,
   "capabilities" | "commands" | "context" | "ui"
->;
+> &
+  Partial<Pick<AppRoot, "lifecycle">>;
 
 export type ConnectedApp = ShedAppConnection & Pick<AppRoot, "identity">;
 
@@ -123,11 +140,51 @@ async function requestComputerAccess(app: ShedAppConnection): Promise<boolean> {
       // Details and Usage read through computer.list, Files through readFile.
       computers: ["computer.list", "computer.readFile", "computer.execute"],
     });
+    // A grant the person just approved makes what each read said stale, even
+    // when it admits the capabilities this window already held.
+    if (outcome === "granted") forgetComputerStates();
     return outcome === "granted";
   } catch (cause) {
     reportCatchFailure("Could not open App permissions", cause);
     return false;
   }
+}
+
+/** The Computer capabilities this window is granted, as one comparable string. */
+function computerGrants(capabilities: ShedAppConnection["capabilities"]) {
+  return [
+    computerList,
+    computerReadFile,
+    computerWriteFile,
+    computerProcesses,
+    computerPorts,
+    computerTerminal,
+    computerInstrumentRead,
+    computerInstrumentControl,
+  ]
+    .filter((contract) => capabilities.has(contract))
+    .map((contract) => contract.id)
+    .join(",");
+}
+
+/**
+ * Call `changed` when this window's Computer grants actually change. The
+ * directory's version also bumps on a disconnect, which grants nothing, and
+ * on a replacement that grants what it already had; neither is a change.
+ */
+export function watchComputerGrants(
+  app: Pick<ShedAppConnection, "capabilities" | "lifecycle">,
+  changed: () => void,
+) {
+  let known = computerGrants(app.capabilities);
+  return app.capabilities.subscribe(() => {
+    if (app.lifecycle !== undefined && app.lifecycle.get() !== "connected")
+      return;
+    const now = computerGrants(app.capabilities);
+    if (now === known) return;
+    known = now;
+    changed();
+  });
 }
 
 function ShedWorkspace({
@@ -146,12 +203,23 @@ function ShedWorkspace({
   const queryClient = useQueryClient();
   useEffect(
     () =>
-      app?.capabilities.subscribe(() => {
-        forgetComputerStates();
-        void queryClient.invalidateQueries();
-      }),
-    [app, queryClient],
+      app === null
+        ? undefined
+        : watchComputerGrants(app, () => {
+            forgetComputerStates();
+          }),
+    [app],
   );
+  const grantGeneration = useSyncExternalStore(
+    subscribeFailureOnScreen,
+    computerStateGeneration,
+  );
+  const askedAfterGrant = useRef(grantGeneration);
+  useEffect(() => {
+    if (askedAfterGrant.current === grantGeneration) return;
+    askedAfterGrant.current = grantGeneration;
+    void queryClient.invalidateQueries();
+  }, [grantGeneration, queryClient]);
   const {
     query: portQuery,
     ports,

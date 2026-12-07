@@ -33,12 +33,15 @@ export function useReportFailureOnce(
     computerStateGeneration,
   );
   const lastGeneration = useRef(generation);
+  // The error a read held when access was granted: stale, never re-reported.
+  const stale = useRef<unknown>(undefined);
   const { isError, isSuccess, error } = read;
   useEffect(() => {
     const reported = reportedFor.current;
     if (lastGeneration.current !== generation) {
       lastGeneration.current = generation;
       reportedFor.current = null;
+      stale.current = isError ? error : undefined;
     } else if (reported !== null && reported.scope !== scope) {
       reportedFor.current = null;
       clearComputerUnreachable(key);
@@ -51,6 +54,7 @@ export function useReportFailureOnce(
       return;
     }
     if (reportedFor.current !== null) return;
+    if (stale.current !== undefined && stale.current === error) return;
     reportedFor.current = { scope };
     reportCatchFailure(message, error, key);
   }, [key, message, isError, isSuccess, error, scope, generation]);

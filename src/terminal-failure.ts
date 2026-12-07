@@ -43,10 +43,12 @@ export function terminalFailureCopy(input: {
   unreachable: boolean;
   /** The connect failure in one plain sentence, for any other cause. */
   cause: string | null;
+  /** A permission change is accepted but not yet delivered to this window. */
+  pending: boolean;
   /** This window may not use the Computer; the way to ask, when it has one. */
   denied: TerminalRuntimeAction | "unavailable" | null;
 }): TerminalFailureCopy {
-  const { runtime, unreachable, cause, denied } = input;
+  const { runtime, unreachable, cause, denied, pending } = input;
   const none = {
     progress: false,
     autoRetry: false,
@@ -93,6 +95,14 @@ export function terminalFailureCopy(input: {
             : { ...runtime.startAgain, label: "Start again" },
       };
     case "ready":
+      if (pending)
+        return {
+          ...none,
+          title: "Your access is being set up",
+          description: "The terminal connects when it is ready.",
+          progress: true,
+          autoRetry: true,
+        };
       if (denied !== null)
         return {
           ...none,

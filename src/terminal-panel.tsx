@@ -2,6 +2,8 @@ import { KeycapButton } from "@fungi.computer/caps/components/keycap";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import {
   failureReason,
+  forgetComputerStates,
+  isComputerAccessPending,
   isComputerDenied,
   isComputerUnreachable,
   reportCaughtError,
@@ -14,6 +16,7 @@ import {
 } from "./terminal-failure.js";
 import type { AppRoot } from "@fungi.computer/agar";
 import {
+  computerTerminal,
   openComputerTerminal,
   type ComputerTerminalInformation,
 } from "@fungi.computer/agar/computer";
@@ -107,7 +110,7 @@ export function TerminalPanel({
   allowAccess?: () => Promise<boolean>;
   /** The App window is not visible: automatic retries wait for it. */
   appHidden?: boolean;
-  app: Pick<AppRoot, "capabilities">;
+  app: Pick<AppRoot, "capabilities"> & Partial<Pick<AppRoot, "lifecycle">>;
   computerId: string;
   screen?: ReactNode;
   light?: LightShellPort;
@@ -142,8 +145,12 @@ export function TerminalPanel({
   const [failureCause, setFailureCause] = useState<string | null>(null);
   // The connect failed because this window may not use the Computer.
   const [denied, setDenied] = useState(false);
+  // The connect failed because a permission change is not yet delivered.
+  const [pending, setPending] = useState(false);
   const [allowing, setAllowing] = useState(false);
   const deniedNow = useRef(false);
+  // The terminal failed at least once since it last opened.
+  const failedSinceOpen = useRef(false);
   deniedNow.current = denied;
   const retryNow = () => {
     setState("starting");
@@ -157,7 +164,7 @@ export function TerminalPanel({
   // After a grant the terminal connects again; the quiet around it holds until
   // it opens or fails afresh.
   const [afterGrant, setAfterGrant] = useState(false);
-  const retrying = state === "starting" && unreachable;
+  const retrying = state === "starting" && (unreachable || pending);
   const connectingAfterGrant = state === "starting" && afterGrant;
   useEffect(() => {
     onStatusChange?.({ name: computerName, state, information, retrying });
@@ -187,6 +194,10 @@ export function TerminalPanel({
   useEffect(() => {
     if (!denied) return;
     return app.capabilities.subscribe(() => {
+      // A disconnect empties the directory and bumps its version: not a grant.
+      if (app.lifecycle !== undefined && app.lifecycle.get() !== "connected")
+        return;
+      if (!app.capabilities.has(computerTerminal)) return;
       reconnectRef.current();
     });
   }, [denied, app]);
@@ -194,6 +205,7 @@ export function TerminalPanel({
     runtime,
     unreachable,
     cause: failureCause,
+    pending,
     denied: !denied
       ? null
       : allowAccess === undefined
@@ -803,7 +815,14 @@ export function TerminalPanel({
         const activeReader = attach(opened);
         setUnreachable(false);
         setDenied(false);
+        setPending(false);
         setAfterGrant(false);
+        // A terminal that opens after failing proves the Computer reachable and
+        // this window admitted: what the other reads said meanwhile is stale.
+        if (failedSinceOpen.current) {
+          failedSinceOpen.current = false;
+          forgetComputerStates();
+        }
         setFailureCause(null);
         setAttempts(0);
         setState("open");
@@ -818,7 +837,9 @@ export function TerminalPanel({
         const waiting = isComputerUnreachable(cause);
         setUnreachable(waiting);
         setDenied(isComputerDenied(cause));
+        setPending(isComputerAccessPending(cause));
         setAfterGrant(false);
+        failedSinceOpen.current = true;
         setFailureCause(waiting ? null : `${failureReason(cause)}.`);
         setState("failed");
       }

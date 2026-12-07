@@ -49,6 +49,25 @@ const accessFailureSchema = Schema.Struct({
   code: Schema.Literals(["CAPABILITY_DENIED", "CAPABILITY_REVOKED"]),
 });
 
+const pendingDeliverySchema = Schema.Struct({
+  name: Schema.Literal("AppError"),
+  code: Schema.Literal("DELIVERY_PENDING"),
+});
+
+/** What the shared notice says while a permission change is still being delivered. */
+const accessPendingMessage =
+  "Your access is still being set up. Shed connects when it is ready.";
+
+/**
+ * A permission change the Hub has accepted but not yet delivered: the window
+ * is not allowed or refused, only not ready. Asking again shortly is right.
+ */
+export function isComputerAccessPending(cause: unknown): boolean {
+  return Option.isSome(
+    Schema.decodeUnknownOption(pendingDeliverySchema)(cause),
+  );
+}
+
 /** What a failure says about the Computer, when it says anything. */
 export type ComputerStateKind = "unreachable" | "waiting" | "stated" | "denied";
 
@@ -76,6 +95,8 @@ const computerAccessMessage = "This App needs permission to use this Computer.";
 function computerState(cause: unknown): ComputerState | null {
   if (isComputerDenied(cause))
     return { text: computerAccessMessage, kind: "denied" };
+  if (isComputerAccessPending(cause))
+    return { text: accessPendingMessage, kind: "waiting" };
   const decoded = Schema.decodeUnknownOption(hostFailureSchema)(cause);
   if (Option.isNone(decoded) || decoded.value.reason !== undefined) return null;
   const { detail, retryable } = decoded.value;

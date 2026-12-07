@@ -31,7 +31,7 @@ export function ShellPanel({
   allowAccess?: () => Promise<boolean>;
   appHidden?: boolean;
   commandRequest?: Readonly<{ id: number; command: string }> | null;
-  app: Pick<AppRoot, "capabilities">;
+  app: Pick<AppRoot, "capabilities"> & Partial<Pick<AppRoot, "lifecycle">>;
   computerId: string;
   screen?: ReactNode;
   onStatusChange?: (status: {
