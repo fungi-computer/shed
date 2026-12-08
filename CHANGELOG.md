@@ -1,5 +1,16 @@
 # @fungi.computer/shed
 
+## 0.14.10
+
+### Patch Changes
+
+- Changes since 0.14.9:
+
+  - fix(shed): log the cause a refused Computer states
+
+- Updated dependencies
+  - @fungi.computer/caps@0.18.2
+
 ## 0.14.9
 
 ### Patch Changes

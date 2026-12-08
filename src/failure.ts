@@ -285,11 +285,12 @@ const loggedAppErrorSchema = Schema.Struct({
   code: Schema.String,
   retryable: Schema.optional(Schema.Boolean),
   reason: Schema.optional(Schema.String),
+  detail: Schema.optional(Schema.String),
 });
 
 /**
- * Log a caught failure for diagnosis. An App error's name, code and stated
- * reason are a closed vocabulary, so they print; any other rejection may carry
+ * Log a caught failure for diagnosis. An App error's name, code, stated
+ * reason and the cause the Computer gave (`detail`) print; any other rejection may carry
  * private host text and logs redacted.
  */
 export function reportCaughtError(cause: unknown): void {
@@ -302,6 +303,7 @@ export function reportCaughtError(cause: unknown): void {
           code: typed.value.code,
           retryable: typed.value.retryable,
           reason: typed.value.reason,
+          detail: typed.value.detail,
         }
       : Redacted.make(cause),
   );
