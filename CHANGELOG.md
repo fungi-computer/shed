@@ -1,5 +1,15 @@
 # @fungi.computer/shed
 
+## 0.14.9
+
+### Patch Changes
+
+- Changes since 0.14.8:
+
+  - fix(shed): leave the Preview empty once the start has failed
+  - fix(shed): keep the Preview quiet while the Computer is down and log typed
+    errors
+
 ## 0.14.8
 
 ### Patch Changes

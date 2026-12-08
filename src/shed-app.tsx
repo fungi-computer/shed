@@ -838,11 +838,13 @@ export function ShedWorkspaceView({
                           ? null
                           : portFailure?.state === "denied"
                             ? "Waiting for access."
-                            : runtime?.state === "starting" ||
-                                runtime?.state === "queued" ||
-                                (portFailure?.state ?? null) !== null
-                              ? "Waiting for your Computer."
-                              : null
+                            : runtime?.state === "start_failed"
+                              ? ""
+                              : (runtime !== null &&
+                                    runtime.state !== "running") ||
+                                  (portFailure?.state ?? null) !== null
+                                ? "Waiting for your Computer."
+                                : null
                       }
                       failure={portFailure?.message ?? null}
                       quiet={

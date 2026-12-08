@@ -280,6 +280,29 @@ export function startFailureReason(cause: unknown): string {
   return reason === "" ? stated : reason;
 }
 
+const loggedAppErrorSchema = Schema.Struct({
+  name: Schema.Literal("AppError"),
+  code: Schema.String,
+  retryable: Schema.optional(Schema.Boolean),
+  reason: Schema.optional(Schema.String),
+});
+
+/**
+ * Log a caught failure for diagnosis. An App error's name, code and stated
+ * reason are a closed vocabulary, so they print; any other rejection may carry
+ * private host text and logs redacted.
+ */
 export function reportCaughtError(cause: unknown): void {
-  console.error("Shed operation failed", Redacted.make(cause));
+  const typed = Schema.decodeUnknownOption(loggedAppErrorSchema)(cause);
+  console.error(
+    "Shed operation failed",
+    Option.isSome(typed)
+      ? {
+          name: typed.value.name,
+          code: typed.value.code,
+          retryable: typed.value.retryable,
+          reason: typed.value.reason,
+        }
+      : Redacted.make(cause),
+  );
 }

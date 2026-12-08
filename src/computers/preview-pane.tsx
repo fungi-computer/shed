@@ -63,9 +63,11 @@ export function PreviewPane({
   if (silent !== null)
     return (
       <PreviewQuiet>
-        <p className="m-0 text-sm text-(--stipe-fg-muted) opacity-60">
-          {silent}
-        </p>
+        {silent === "" ? null : (
+          <p className="m-0 text-sm text-(--stipe-fg-muted) opacity-60">
+            {silent}
+          </p>
+        )}
       </PreviewQuiet>
     );
   if (quiet) return <PreviewQuiet>{quiet}</PreviewQuiet>;
