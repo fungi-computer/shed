@@ -746,7 +746,9 @@ export function ShedWorkspaceView({
         Add a hosted Computer
       </Button>
     ) : start &&
-      (runtime?.state === "sleeping" || runtime?.state === "start_failed") ? (
+      (runtime?.state === "sleeping" ||
+        // The terminal card offers Start again; two buttons would say it twice.
+        (runtime?.state === "start_failed" && !terminalSaysIt)) ? (
       <Button size="sm" loading={start.pending} onClick={start.run}>
         {runtime.state === "sleeping" ? "Wake" : "Start again"}
       </Button>
@@ -844,7 +846,9 @@ export function ShedWorkspaceView({
                       }
                       failure={portFailure?.message ?? null}
                       quiet={
-                        runtime && runtime.state !== "running" ? (
+                        runtime &&
+                        runtime.state !== "running" &&
+                        !terminalSaysIt ? (
                           <RuntimeNote
                             name={name}
                             runtime={runtime}

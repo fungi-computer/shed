@@ -1,3 +1,4 @@
+import { asSentence } from "./sentence.js";
 import { computerUnreachableMessage } from "@fungi.computer/agar/computer-contracts";
 
 /** What the Computer is doing, as far as the terminal needs to know. */
@@ -76,7 +77,9 @@ export function terminalFailureCopy(input: {
         ...none,
         title: "Your Computer is asleep",
         description:
-          runtime.reason ?? "It costs nothing while asleep. Files are saved.",
+          runtime.reason === undefined
+            ? "It costs nothing while asleep. Files are saved."
+            : asSentence(runtime.reason),
         action:
           runtime.wake === undefined
             ? null
@@ -87,8 +90,9 @@ export function terminalFailureCopy(input: {
         ...none,
         title: "Your Computer didn't start",
         description:
-          runtime.reason ??
-          "Start it again. Its files are where you left them.",
+          runtime.reason === undefined
+            ? "Start it again. Its files are where you left them."
+            : asSentence(runtime.reason),
         action:
           runtime.startAgain === undefined
             ? null

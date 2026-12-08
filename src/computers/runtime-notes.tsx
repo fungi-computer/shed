@@ -3,6 +3,7 @@ import type {
   ComputerRuntimeState,
 } from "@fungi.computer/agar/computer";
 import { Loader } from "@fungi.computer/caps/components/loader";
+import { asSentence } from "../sentence.js";
 import { PreviewNote } from "./preview-pane.js";
 
 /**
@@ -58,8 +59,9 @@ export function RuntimeNote({
     case "start_failed":
       return (
         <PreviewNote title={`${name} didn't start`}>
-          {runtime.reason ??
-            "Start it again. Its files are where you left them."}
+          {runtime.reason === undefined
+            ? "Start it again. Its files are where you left them."
+            : asSentence(runtime.reason)}
         </PreviewNote>
       );
   }

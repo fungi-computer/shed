@@ -4,6 +4,7 @@ import { toast } from "@fungi.computer/caps/components/toaster";
 import { typedFailureMessage } from "@fungi.computer/agar/errors";
 import { describeComputerRefusal } from "@fungi.computer/agar/computer";
 import { computerUnreachableMessage } from "@fungi.computer/agar/computer-contracts";
+import { startLeadIn } from "./sentence.js";
 import type { RunCommandRefusal } from "./light-shell/run-command-contract.js";
 
 /** A Computer refusal a Shed App method returned, carried to the one toast. */
@@ -266,6 +267,17 @@ export function failureReason(cause: unknown): string {
   const state = computerState(cause);
   if (state !== null) return state.text.replace(/\.$/u, "");
   return failureMessage("", cause).replace(/^: /u, "").replace(/\.$/u, "");
+}
+
+/**
+ * Why a Wake or Start did not start the Computer, as the plain clause the
+ * page says in place of "asleep": the Computer's stated cause without its
+ * "Your Computer didn't start:" lead-in, which the page's own title says.
+ */
+export function startFailureReason(cause: unknown): string {
+  const stated = failureReason(cause);
+  const reason = stated.replace(startLeadIn, "");
+  return reason === "" ? stated : reason;
 }
 
 export function reportCaughtError(cause: unknown): void {

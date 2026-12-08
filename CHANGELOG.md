@@ -1,5 +1,21 @@
 # @fungi.computer/shed
 
+## 0.14.8
+
+### Patch Changes
+
+- Changes since 0.14.7:
+
+  - fix(shed): say a failed start's cause once, without the heading's words
+  - fix(shed): say a failed start once, in the terminal card
+  - fix(shed): open the failed start's reason as a sentence
+  - fix(shed): show Wake starting and say why it failed
+
+- @fungi.computer/agar@0.38.2
+  - @fungi.computer/braid@0.6.46
+  - @fungi.computer/agar-browser@0.2.2
+  - @fungi.computer/computer-contract@0.6.29
+
 ## 0.14.7
 
 ### Patch Changes

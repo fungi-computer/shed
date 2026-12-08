@@ -1,7 +1,8 @@
 import { AppError } from "@fungi.computer/agar";
 import { toast } from "@fungi.computer/caps/components/toaster";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  type ComputerInstrumentSnapshot,
   computerInstrumentControl,
   computerInstrumentRead,
   readComputerInstrument,
@@ -16,7 +17,11 @@ import {
   type QueryApp,
 } from "@fungi.computer/agar/query";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { reportCatchFailure } from "../failure.js";
+import {
+  reportCatchFailure,
+  reportCaughtError,
+  startFailureReason,
+} from "../failure.js";
 import { useReportFailureOnce } from "../use-failure-once.js";
 
 /**
@@ -27,6 +32,26 @@ import { useReportFailureOnce } from "../use-failure-once.js";
 /** The header's cost today moves slowly; the open Usage tab reads twice as often. */
 const FACTS_POLL_MS = 60_000;
 const USAGE_POLL_MS = 30_000;
+
+/**
+ * What the page says while a Wake is in flight and after one failed: the
+ * Computer is starting, or it did not start and why. The host's own reading
+ * stands once it says anything else than asleep.
+ */
+function withStartOutcome(
+  snapshot: ComputerInstrumentSnapshot,
+  outcome: Readonly<{ pending: boolean; failure: string | null }>,
+): ComputerInstrumentSnapshot {
+  const { state } = snapshot.runtime;
+  if (outcome.pending && (state === "sleeping" || state === "start_failed"))
+    return { ...snapshot, runtime: { state: "starting" } };
+  if (outcome.failure !== null && state === "sleeping")
+    return {
+      ...snapshot,
+      runtime: { state: "start_failed", reason: outcome.failure },
+    };
+  return snapshot;
+}
 
 export function useComputerInstrument(app: QueryApp | null, visible: boolean) {
   const client = useQueryClient();
@@ -111,11 +136,24 @@ export function useComputerInstrument(app: QueryApp | null, visible: boolean) {
       if (!app) throw new Error("No App connection");
       return startInstrumentComputer(app.capabilities);
     },
-    onError: (cause) => {
-      reportCatchFailure("Could not start this Computer", cause);
-    },
+    // A failed start is said in place, once: the header's state, the preview
+    // and the terminal all read it from `withStartOutcome`, so no toast repeats it.
+    onError: reportCaughtError,
     onSettled: () => client.invalidateQueries({ queryKey, exact: true }),
   });
+  const startFailure = start.isError ? startFailureReason(start.error) : null;
+  const hostState = query.data?.runtime.state;
+  const { reset: forgetStartFailure } = start;
+  // The failure belongs to the sleep it followed: once the Computer is on its
+  // way or up, a later sleep is not a failed start.
+  useEffect(() => {
+    if (
+      startFailure !== null &&
+      hostState !== undefined &&
+      hostState !== "sleeping"
+    )
+      forgetStartFailure();
+  }, [startFailure, hostState, forgetStartFailure]);
   const internet = useMutation({
     mutationKey: queryKeys.of(app, "instrument-internet"),
     mutationFn: (enabled: boolean) => {
@@ -128,7 +166,13 @@ export function useComputerInstrument(app: QueryApp | null, visible: boolean) {
     onSettled: () => client.invalidateQueries({ queryKey, exact: true }),
   });
   return {
-    snapshot: readable ? (query.data ?? null) : null,
+    snapshot:
+      readable && query.data
+        ? withStartOutcome(query.data, {
+            pending: start.isPending,
+            failure: startFailure,
+          })
+        : null,
     usageAvailable: readable,
     watchUsage: setUsageOpen,
     usage: usage.data ?? null,
