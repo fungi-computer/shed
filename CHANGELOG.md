@@ -1,5 +1,12 @@
 # @fungi.computer/shed
 
+## 0.14.13
+
+### Patch Changes
+
+- @fungi.computer/computer-contract@0.6.30
+  - @fungi.computer/braid@0.6.48
+
 ## 0.14.12
 
 ### Patch Changes
