@@ -27,7 +27,9 @@ const previewUi: AppRoot["ui"] = {
   openSetup: () => Promise.resolve("unavailable"),
   openDesktopSettings: () => Promise.resolve(),
   reportAgentSessionSelection: () => Promise.resolve(),
-  showToast: () => Promise.resolve(),
+  notify: () => Promise.resolve(),
+  clearNotice: () => Promise.resolve(),
+  onNoticeAction: () => () => undefined,
 };
 
 /** Names and canned command output for README screenshots. */

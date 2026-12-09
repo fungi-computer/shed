@@ -1,5 +1,23 @@
 # @fungi.computer/shed
 
+## 0.15.0
+
+### Minor Changes
+
+- Changes since 0.14.17:
+
+  - feat(agar): add the notice center and protocol 5 notices
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.3.0
+  - @fungi.computer/agar@0.39.0
+  - @fungi.computer/caps@0.20.1
+  - @fungi.computer/braid@0.6.50
+
 ## 0.14.17
 
 ### Patch Changes
