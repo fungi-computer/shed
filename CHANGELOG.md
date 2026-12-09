@@ -1,5 +1,12 @@
 # @fungi.computer/shed
 
+## 0.14.15
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/caps@0.19.0
+
 ## 0.14.14
 
 ### Patch Changes
