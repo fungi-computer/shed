@@ -1,5 +1,13 @@
 # @fungi.computer/shed
 
+## 0.14.14
+
+### Patch Changes
+
+- Changes since 0.14.13:
+
+  - fix(shed): paint the first frame in the visitor's colour scheme
+
 ## 0.14.13
 
 ### Patch Changes
