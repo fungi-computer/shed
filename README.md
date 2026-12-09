@@ -1,29 +1,53 @@
-# Shed (`@fungi.computer/shed`)
+# Shed
 
-Shed opens a terminal on your Computer, with its open ports and running
-processes one click away.
+**A terminal for your Computer, in the browser.** Run commands, watch processes
+and preview the web server you just started, without leaving the desktop.
 
-![Shed's terminal on the Computer: the Fungi banner, the light shell prompt in /workspace, and the Ports, Processes and Access controls in the footer](docs/media/terminal.png)
+![Shed's terminal on the Fernwood Computer: a light shell session in /workspace that lists the project, reads its scripts with jq and searches the source with rg](docs/media/terminal.png)
+
+## Why you'd want it
+
+- **An instant prompt.** Everyday commands such as `ls`, `rg TODO` and
+  `jq . package.json` answer at once; anything that needs a real Linux process,
+  such as `npm` or an interactive program, opens the full terminal in its place.
+- **See what is running.** **Processes** lists what runs, what has exited and
+  what is uncertain, and lets you stop one.
+- **Preview your dev server.** Expose a port under **Ports** and watch the page
+  beside the terminal.
+- **Always the same workspace.** The Computer keeps your files; its container
+  can stop and running a command starts it again.
+- **Yours to change.** Fork Shed, edit it and install your version beside the
+  original.
+
+## Quick start
 
 Shed is one of the starter Apps of
 [Oyster](https://github.com/fungi-computer/oyster), the open App host that runs
 on your own Cloudflare account. On Oyster, the Computer is a Linux workspace in
 a Cloudflare Container; Shed runs commands there, not on your laptop.
 
-## Quick start
+Run this against a deployed Oyster (see the
+[Oyster quick start](https://github.com/fungi-computer/oyster#deploy-to-cloudflare)):
 
-In a Fungi monorepo checkout with dependencies installed, run the component
-workbench from the root:
+```sh
+export OYSTER_URL=https://oyster.<your-subdomain>.workers.dev
+export OYSTER_OWNER_KEY=<your owner key>
+npx oyster install-apps
+```
+
+Sign in at `$OYSTER_URL/login` with the owner key and open Shed from the
+Tourtois desktop. To look around first, run the real UI with sample data from a
+Fungi monorepo checkout with dependencies installed:
 
 ```sh
 pnpm workbench:prepare
 pnpm exec ladle serve --port 61983
 ```
 
-Open <http://localhost:61983/?story=shed--workspace&mode=preview&theme=light>.
-This is Shed's real UI with local fixture data (a local Computer fixture; typed
-input echoes and no commands run), not a live Oyster. To run Shed on a real
-Oyster, see [Get it](#get-it).
+Then open
+<http://localhost:61983/?story=shed--computer-page&mode=preview&theme=light>.
+This is sample data (a local Computer fixture with canned output), not a live
+Oyster.
 
 ## Common tasks
 
@@ -42,6 +66,11 @@ stopped; running a command starts it again. Processes end when the container
 stops and do not come back when it starts. Closing Shed does not stop a process.
 
 <img alt="Shed on a phone in the light theme: the light shell prompt in /workspace with the footer controls below" src="docs/media/terminal-phone.png" width="300">
+
+## Where next
+
+Open it from the Tourtois launcher next to your other Apps. The reference below
+has the details.
 
 ## Reference
 

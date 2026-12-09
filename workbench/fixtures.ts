@@ -30,8 +30,16 @@ const previewUi: AppRoot["ui"] = {
   showToast: () => Promise.resolve(),
 };
 
+/** Names and canned command output for README screenshots. */
+export type Showcase = {
+  computer: string;
+  team: string;
+  outputs: Readonly<Record<string, string>>;
+};
+type ShowcaseNames = Partial<Pick<Showcase, "computer" | "team">>;
+
 /** A local stream for visual review. It echoes input; it never executes commands. */
-function previewTerminal() {
+function previewTerminal(names: ShowcaseNames = {}) {
   const encoder = new TextEncoder();
   let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
   let closed = false;
@@ -62,9 +70,9 @@ function previewTerminal() {
   return {
     information: () =>
       Promise.resolve({
-        computerName: "Workbench",
-        teamName: "Preview Team",
-        modelDoor: "Workbench",
+        computerName: names.computer ?? "Workbench",
+        teamName: names.team ?? "Preview Team",
+        modelDoor: names.computer ?? "Workbench",
         uptimeSeconds: 2 * 3600 + 14 * 60,
         version: "workbench",
       }),
@@ -160,6 +168,7 @@ export function createShedFixture({
   terminalState = "open",
   files = false,
   execOnly = false,
+  showcase,
 }: {
   selected?: boolean;
   terminal?: boolean;
@@ -168,9 +177,11 @@ export function createShedFixture({
   files?: boolean;
   /** A host that runs one command at a time and has no terminal. */
   execOnly?: boolean;
+  /** Real-looking names and command output instead of the preview defaults. */
+  showcase?: Showcase;
 } = {}) {
   let context: AppContext = {
-    computerId: selected ? "Workbench" : null,
+    computerId: selected ? (showcase?.computer ?? "Workbench") : null,
     focus: { editing: false, surface: null },
     visibility: "visible",
     openRequest: null,
@@ -199,7 +210,7 @@ export function createShedFixture({
               reason: "timed_out",
             }),
           );
-        const session = previewTerminal();
+        const session = previewTerminal(showcase);
         if (terminalState === "closed") session[Symbol.dispose]();
         return Promise.resolve(session);
       },
@@ -211,9 +222,11 @@ export function createShedFixture({
       const request = runCommandInputSchema.parse(JSON.parse(input));
       return Promise.resolve({
         exitCode: 0,
-        stdout: request.command.endsWith("pwd")
-          ? `${request.cwd ?? "/workspace"}\n`
-          : "src\npackage.json\nREADME.md\n",
+        stdout:
+          showcase?.outputs[request.command.replace(/^export [^;]*; /, "")] ??
+          (request.command.endsWith("pwd")
+            ? `${request.cwd ?? "/workspace"}\n`
+            : "src\npackage.json\nREADME.md\n"),
         stderr: "",
         stdoutTruncated: false,
         stderrTruncated: false,
@@ -244,3 +257,16 @@ export function createShedFixture({
     },
   };
 }
+
+/** The Fernwood Garden Co. Computer the README screenshots show. */
+export const fernwoodShowcase: Showcase = {
+  computer: "fernwood-studio",
+  team: "Fernwood Garden Co.",
+  outputs: {
+    ls: "README.md\nnode_modules\npackage.json\nsrc\nvite.config.ts\n",
+    "cat package.json | jq .scripts":
+      '{\n  "dev": "vite --host 0.0.0.0",\n  "build": "vite build",\n  "test": "vitest run"\n}\n',
+    "rg notes src":
+      'src/main.ts:1:import { notes } from "./notes";\nsrc/main.ts:4:for (const note of notes) {\nsrc/notes.ts:1:export const notes = [\n',
+  },
+};

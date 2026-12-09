@@ -1,5 +1,13 @@
 # @fungi.computer/shed
 
+## 0.14.12
+
+### Patch Changes
+
+- Changes since 0.14.11:
+
+  - fix(shed): add a where next pointer to the README
+
 ## 0.14.11
 
 ### Patch Changes
