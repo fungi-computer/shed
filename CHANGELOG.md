@@ -1,5 +1,16 @@
 # @fungi.computer/shed
 
+## 0.15.3
+
+### Patch Changes
+
+- Changes since 0.15.2:
+
+  - fix(shed): return the assertion failure from the render helper instead of
+    swallowing it
+  - fix(shed): keep the last assertion failure in the render helper
+  - fix(shed): wait on fake time, not wall-clock time, in the render helper
+
 ## 0.15.2
 
 ### Patch Changes
