@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/shed",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "scripts": {
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p backend/tsconfig.json --noEmit",
@@ -25,7 +25,7 @@
     "zod": "4.4.3",
     "@fungi.computer/braid": "0.6.50",
     "@fungi.computer/gills": "0.4.0",
-    "@fungi.computer/computer-contract": "0.6.30",
+    "@fungi.computer/computer-contract": "0.6.31",
     "@fungi.computer/agar-browser": "0.3.0",
     "shell-quote": "1.10.0"
   },
