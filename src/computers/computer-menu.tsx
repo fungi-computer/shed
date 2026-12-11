@@ -27,6 +27,8 @@ import { reportCatchFailure } from "../failure.js";
  * that would refuse.
  */
 export type ComputerMenuActions = Readonly<{
+  /** Size, capacity and where it runs, shown by Details. */
+  details?: readonly string[] | undefined;
   onFiles?: (() => void) | undefined;
   onUsage?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
@@ -50,9 +52,11 @@ export function ComputerMenu({
   actions: ComputerMenuActions;
   className?: string;
 }) {
+  const [showingDetails, setShowingDetails] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const {
+    details,
     onOpen,
     onFiles,
     onUsage,
@@ -76,6 +80,15 @@ export function ComputerMenu({
           <MoreHorizontal aria-hidden="true" className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent className="min-w-48">
+          {details ? (
+            <DropdownMenuItem
+              onSelect={() => {
+                setShowingDetails(true);
+              }}
+            >
+              Details
+            </DropdownMenuItem>
+          ) : null}
           {onFiles ? (
             <DropdownMenuItem onSelect={onFiles}>Files</DropdownMenuItem>
           ) : null}
@@ -141,6 +154,24 @@ export function ComputerMenu({
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
+      {details ? (
+        <Dialog open={showingDetails} onOpenChange={setShowingDetails}>
+          <DialogContent className="grid max-w-sm gap-md">
+            <DialogTitle>{name}</DialogTitle>
+            <DialogDescription className="sr-only">
+              Size, capacity and where it runs.
+            </DialogDescription>
+            <ul
+              className="m-0 grid list-none gap-xs p-0 text-sm"
+              data-computer-facts
+            >
+              {details.map((fact) => (
+                <li key={fact}>{fact}</li>
+              ))}
+            </ul>
+          </DialogContent>
+        </Dialog>
+      ) : null}
       {onDelete ? (
         <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
           <DialogContent className="grid max-w-md gap-lg">

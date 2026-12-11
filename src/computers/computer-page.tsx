@@ -8,7 +8,27 @@ import {
   TabsTrigger,
 } from "@fungi.computer/caps/components/tabs";
 import { cn } from "@fungi.computer/caps/lib/cn";
-import { ChevronDown, ChevronLeft, ChevronUp, Plus } from "lucide-react";
+import { Loader } from "@fungi.computer/caps/components/loader";
+import { Switch } from "@fungi.computer/caps/components/switch";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@fungi.computer/caps/components/tooltip";
+import {
+  AppWindow,
+  ChevronDown,
+  ChevronLeft,
+  ChevronUp,
+  Cpu,
+  Folder,
+  Gauge,
+  Monitor,
+  Plug,
+  Plus,
+  Square,
+  type LucideIcon,
+} from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -16,7 +36,6 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { ComputerFacts } from "./computer-facts.js";
 import { ComputerMenu, type ComputerMenuActions } from "./computer-menu.js";
 import { ComputerState } from "./computer-state.js";
 
@@ -31,6 +50,7 @@ export type ComputerPageTab = Readonly<{
 /** Whether the menu holds anything beyond Copy id. */
 function hasMenuActions(menu: ComputerMenuActions): boolean {
   return Boolean(
+    menu.details ??
     menu.onFiles ??
     menu.onUsage ??
     menu.onOpen ??
@@ -53,8 +73,22 @@ export type ComputerPageProps = {
   /** The host's runtime state; null where the host does not report one. */
   runtime: ComputerRuntimeState | null;
   stateDetail?: string | null | undefined;
+  /** Size, capacity and where it runs: the menu's Details, never inline. */
   facts: readonly (string | null | undefined | false)[];
-  /** The one header button the state allows (Wake, Start again, Stop). */
+  /** Live cost beside the name ("$0.41 today", else "$0.03/h"); in Details on a phone. */
+  cost?: string | null | undefined;
+  /** The power switch: on while running, off while asleep; it wakes and stops. */
+  power?:
+    | Readonly<{
+        on: boolean;
+        pending: boolean;
+        label: string;
+        onChange: (on: boolean) => void;
+      }>
+    | undefined;
+  /** The calm card over a dimmed body while the Computer is not running. */
+  asleep?: ReactNode;
+  /** Any other header button (Allow details, Start again). */
   action?: ReactNode;
   menu: ComputerMenuActions;
   /** Where the host lets this member create Computers: a button, or a menu item on a phone. */
@@ -76,8 +110,8 @@ export type ComputerPageProps = {
 };
 
 /**
- * One Computer: a single header row (name, state, facts, one action), then
- * tabs over a terminal drawer. Shed draws no bar of its own; the host window
+ * One Computer: a single strip (status dot, name, cost, power switch, menu),
+ * an icon rail of views beside the content, and a terminal drawer below it. Shed draws no bar of its own; the host window
  * has those. Rows are at most 32px, and the preview and the terminal sit
  * flush, parted only by the divider.
  */
@@ -87,6 +121,9 @@ export function ComputerPage({
   runtime,
   stateDetail,
   facts,
+  cost,
+  power,
+  asleep,
   action,
   menu,
   onNewComputer,
@@ -158,8 +195,12 @@ export function ComputerPage({
   const visibleTabs = narrow
     ? tabs.filter((item) => item.id !== "files" && item.id !== "usage")
     : tabs;
+  const details = [...(narrow ? [cost] : []), ...facts].filter(
+    (fact): fact is string => typeof fact === "string" && fact !== "",
+  );
   const pageMenu = {
     ...menu,
+    details: details.length > 0 ? details : undefined,
     onNewComputer: narrow ? onNewComputer : undefined,
     onFiles: overflowFiles
       ? () => {
@@ -222,45 +263,91 @@ export function ComputerPage({
         </nav>
       ) : null}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={name}>
-        {/* One row, at most 32px: name, state, facts, then the action. On a
-            phone the facts take a second quiet line under it. */}
+        {/* One strip, at most 32px: status dot, name, live cost, the power
+            switch and the menu. Specs live in the menu's Details. */}
         <header
-          className={cn(
-            "flex shrink-0 flex-col",
-            narrow ? "px-lg pt-xs" : "px-xl pt-xs",
-          )}
+          className={cn("flex shrink-0 pt-xs", narrow && "px-lg")}
           data-computer-header
         >
           <div
-            className="flex h-8 min-w-0 items-center gap-sm"
+            className="flex h-8 min-w-0 flex-1 items-center"
             data-row="header"
           >
             {onBack ? (
               <button
                 type="button"
-                className="-ml-xs flex shrink-0 items-center gap-2xs text-(--stipe-fg-muted) hover:text-base-content"
+                className="ml-sm flex shrink-0 items-center gap-2xs text-(--stipe-fg-muted) hover:text-base-content"
                 onClick={onBack}
               >
                 <ChevronLeft aria-hidden="true" className="size-4" />
                 Computers
               </button>
             ) : null}
-            <h1 className="m-0 shrink-0 truncate text-sm font-semibold">
-              {name}
-            </h1>
-            {runtime ? (
-              <ComputerState
-                runtime={runtime}
-                detail={stateDetail}
-                className="shrink-0"
-              />
-            ) : null}
-            {narrow ? (
-              <span className="flex-1" />
-            ) : (
-              <ComputerFacts facts={facts} className="min-w-0 flex-1" />
+            {narrow || solo ? null : (
+              <span className="grid w-10 shrink-0 place-items-center">
+                <Monitor
+                  aria-hidden="true"
+                  className="size-4 text-(--stipe-fg-muted)"
+                />
+              </span>
             )}
-            <div className="flex shrink-0 items-center gap-sm">
+            <div
+              className={cn(
+                "flex min-w-0 items-center gap-sm",
+                !narrow && !solo ? "pl-xl" : "",
+              )}
+              data-cluster="identity"
+            >
+              {runtime ? (
+                <ComputerState
+                  runtime={runtime}
+                  detail={stateDetail}
+                  dotOnly
+                  className="shrink-0"
+                />
+              ) : null}
+              <h1 className="m-0 min-w-0 truncate text-sm font-semibold">
+                {name}
+              </h1>
+              {cost && !narrow ? (
+                <span
+                  className="shrink-0 font-mono text-xs text-(--stipe-fg-muted)"
+                  data-computer-price
+                >
+                  {cost}
+                </span>
+              ) : null}
+            </div>
+            <span className="flex-1" />
+            <div
+              className={cn(
+                "flex shrink-0 items-center gap-sm",
+                !narrow && "pr-xl",
+              )}
+              data-cluster="actions"
+            >
+              {power ? (
+                <Tooltip side="bottom">
+                  <TooltipTrigger asChild>
+                    <span
+                      className="flex items-center gap-xs"
+                      data-computer-power
+                      data-pending={power.pending}
+                    >
+                      {power.pending ? (
+                        <Loader size="sm" tone="current" label={power.label} />
+                      ) : null}
+                      <Switch
+                        aria-label={power.label}
+                        checked={power.on}
+                        disabled={power.pending}
+                        onCheckedChange={power.onChange}
+                      />
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>{power.label}</TooltipContent>
+                </Tooltip>
+              ) : null}
               {action}
               {onNewComputer && !narrow ? (
                 <Button size="sm" variant="outline" onClick={onNewComputer}>
@@ -280,133 +367,253 @@ export function ComputerPage({
               )}
             </div>
           </div>
-          {narrow ? (
-            <ComputerFacts facts={facts} className="pb-2xs whitespace-normal" />
-          ) : null}
         </header>
-        {solo ? null : (
-          <Tabs
-            value={selected}
-            onValueChange={onTabChange}
-            className={cn("shrink-0", narrow ? "px-lg pt-xs" : "px-xl pt-xs")}
-          >
-            <TabsList
-              variant={narrow ? "segmented" : "bordered"}
+        <div className="flex min-h-0 flex-1">
+          {narrow || solo ? null : (
+            <nav
+              role="tablist"
               aria-label={`${name} views`}
+              aria-orientation="vertical"
               data-row="tabs"
-              className="h-8 text-sm [&>.tab]:h-7 [&>.tab]:min-h-0 [&>.tab]:text-sm"
+              className="flex w-10 shrink-0 flex-col items-center gap-2xs pt-xs"
+              onKeyDown={(event) => {
+                const step =
+                  event.key === "ArrowDown"
+                    ? 1
+                    : event.key === "ArrowUp"
+                      ? -1
+                      : 0;
+                if (step === 0) return;
+                event.preventDefault();
+                const index = shownTabs.findIndex(
+                  (item) => item.id === selected,
+                );
+                const next =
+                  shownTabs[
+                    (index + step + shownTabs.length) % shownTabs.length
+                  ];
+                onTabChange(next.id);
+              }}
             >
               {shownTabs.map((item) => (
-                <TabsTrigger key={item.id} value={item.id}>
-                  {item.label}
-                  {item.count === undefined || narrow ? null : (
-                    <span className="ml-xs font-mono text-xs font-normal text-(--stipe-fg-muted)">
-                      {item.count}
-                    </span>
-                  )}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        )}
-        <div ref={body} className="relative flex min-h-0 flex-1 flex-col pt-xs">
-          <div
-            hidden={terminalTab}
-            className={cn(
-              "flex min-h-0 flex-col",
-              drawer && drawerOpen ? "shrink-0" : "flex-1",
-            )}
-            style={drawer && drawerOpen ? { height: paneHeight } : undefined}
-          >
-            {/* Every tab stays mounted so a draft, a log scroll or the
-                preview's own page survives a look at another tab. */}
-            {tabs.map((item) => (
-              <section
-                key={item.id}
-                role="tabpanel"
-                aria-label={item.label}
-                hidden={item.id !== current?.id}
-                className="min-h-0 flex-1 overflow-auto"
-              >
-                {item.content}
-              </section>
-            ))}
-          </div>
-          {hasTerminal ? (
-            <section
-              aria-label={terminalLabel}
-              hidden={narrow && !terminalTab}
-              className={cn(
-                "flex min-h-0 flex-col",
-                !drawer || drawerOpen ? "flex-1" : "shrink-0",
-              )}
-            >
-              {!drawer || !drawerOpen ? null : (
-                <ResizeHandle
-                  aria-label="Preview and terminal size"
-                  orientation="horizontal"
-                  variant="notch"
-                  className="shrink-0 self-center"
-                  value={paneHeight}
-                  min={MIN_PANE}
-                  max={Math.max(available - MIN_PANE, MIN_PANE)}
-                  onValueChange={setSplit}
-                  onDoubleClick={() => {
-                    setSplit(null);
+                <RailTab
+                  key={item.id}
+                  item={item}
+                  selected={item.id === selected}
+                  onSelect={() => {
+                    onTabChange(item.id);
                   }}
-                  onPointerDown={startDrag}
-                  onPointerMove={moveDrag}
-                  onPointerUp={endDrag}
-                  onPointerCancel={endDrag}
                 />
-              )}
-              {/* The terminal sits flush under the divider: no frame of its
-                  own. Its slim bar folds it away. */}
-              <div
-                data-terminal-frame
-                className={cn(
-                  "flex min-h-0 flex-col overflow-hidden",
-                  (!drawer || drawerOpen) && "flex-1",
-                )}
+              ))}
+            </nav>
+          )}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {solo || !narrow ? null : (
+              <Tabs
+                value={selected}
+                onValueChange={onTabChange}
+                className="shrink-0 px-lg"
               >
-                {drawer ? (
-                  <button
-                    type="button"
-                    aria-expanded={drawerOpen}
-                    className={cn(
-                      "flex h-8 shrink-0 items-center gap-sm px-xl text-left font-mono text-xs text-(--stipe-fg-muted) shed-terminal-bar",
-                    )}
-                    onClick={() => {
-                      setDrawerOpen((open) => !open);
-                    }}
-                  >
-                    <span className="min-w-0 flex-1 truncate">
-                      {terminalLabel}
-                    </span>
-                    {drawerOpen ? (
-                      <ChevronDown aria-hidden="true" className="size-4" />
-                    ) : (
-                      <ChevronUp aria-hidden="true" className="size-4" />
-                    )}
-                    <Keycap size="hint" className="shrink-0 whitespace-nowrap">
-                      Ctrl `
-                    </Keycap>
-                  </button>
-                ) : null}
-                <div
-                  className={cn(
-                    "flex min-h-0 flex-1",
-                    solo ? "bg-base-100" : "bg-base-200 shed-terminal-well",
-                  )}
-                  hidden={drawer && !drawerOpen}
+                <TabsList
+                  variant="segmented"
+                  aria-label={`${name} views`}
+                  data-row="tabs"
+                  className="h-8 text-sm [&>.tab]:h-7 [&>.tab]:min-h-0 [&>.tab]:text-sm"
                 >
-                  {terminal}
+                  {shownTabs.map((item) => (
+                    <TabsTrigger key={item.id} value={item.id}>
+                      {item.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            )}
+            <div
+              ref={body}
+              className="relative flex min-h-0 flex-1 flex-col pt-xs"
+            >
+              <div
+                className="contents"
+                {...(asleep ? { inert: "", "aria-hidden": true } : {})}
+              >
+                <div
+                  hidden={terminalTab}
+                  className={cn(
+                    "flex min-h-0 flex-col",
+                    drawer && drawerOpen ? "shrink-0" : "flex-1",
+                  )}
+                  style={
+                    drawer && drawerOpen ? { height: paneHeight } : undefined
+                  }
+                >
+                  {/* Every tab stays mounted so a draft, a log scroll or the
+                preview's own page survives a look at another tab. */}
+                  {tabs.map((item) => (
+                    <section
+                      key={item.id}
+                      role="tabpanel"
+                      aria-label={item.label}
+                      hidden={item.id !== current?.id}
+                      className="min-h-0 flex-1 overflow-auto"
+                    >
+                      {item.content}
+                    </section>
+                  ))}
                 </div>
+                {hasTerminal ? (
+                  <section
+                    aria-label={terminalLabel}
+                    hidden={narrow && !terminalTab}
+                    className={cn(
+                      "flex min-h-0 flex-col",
+                      !drawer || drawerOpen ? "flex-1" : "shrink-0",
+                    )}
+                  >
+                    {!drawer || !drawerOpen ? null : (
+                      <ResizeHandle
+                        aria-label="Preview and terminal size"
+                        orientation="horizontal"
+                        variant="notch"
+                        className="shrink-0 self-center"
+                        value={paneHeight}
+                        min={MIN_PANE}
+                        max={Math.max(available - MIN_PANE, MIN_PANE)}
+                        onValueChange={setSplit}
+                        onDoubleClick={() => {
+                          setSplit(null);
+                        }}
+                        onPointerDown={startDrag}
+                        onPointerMove={moveDrag}
+                        onPointerUp={endDrag}
+                        onPointerCancel={endDrag}
+                      />
+                    )}
+                    {/* The terminal sits flush under the divider: no frame of its
+                  own. Its slim bar folds it away. */}
+                    <div
+                      data-terminal-frame
+                      className={cn(
+                        "flex min-h-0 flex-col overflow-hidden",
+                        // The terminal's text starts on the page's left edge.
+                        narrow ? "[--shed-edge:1rem]" : "[--shed-edge:1.5rem]",
+                        (!drawer || drawerOpen) && "flex-1",
+                      )}
+                    >
+                      {drawer ? (
+                        <button
+                          type="button"
+                          aria-expanded={drawerOpen}
+                          className={cn(
+                            "flex h-8 shrink-0 items-center gap-sm px-xl text-left font-mono text-xs text-(--stipe-fg-muted) shed-terminal-bar",
+                          )}
+                          onClick={() => {
+                            setDrawerOpen((open) => !open);
+                          }}
+                        >
+                          <span className="min-w-0 flex-1 truncate">
+                            {terminalLabel}
+                          </span>
+                          {drawerOpen ? (
+                            <ChevronDown
+                              aria-hidden="true"
+                              className="size-4"
+                            />
+                          ) : (
+                            <ChevronUp aria-hidden="true" className="size-4" />
+                          )}
+                          <Keycap
+                            size="hint"
+                            className="shrink-0 whitespace-nowrap"
+                          >
+                            Ctrl `
+                          </Keycap>
+                        </button>
+                      ) : null}
+                      <div
+                        className={cn(
+                          "flex min-h-0 flex-1",
+                          solo
+                            ? "bg-base-100"
+                            : "bg-base-200 shed-terminal-well",
+                        )}
+                        hidden={drawer && !drawerOpen}
+                      >
+                        {/* The card over the page says why; the terminal's
+                            own card would say it twice. Its bar and well stay. */}
+                        <div
+                          className={cn(
+                            "flex min-h-0 min-w-0 flex-1",
+                            asleep && "invisible",
+                          )}
+                        >
+                          {terminal}
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                ) : null}
               </div>
-            </section>
-          ) : null}
+              {asleep ? (
+                <div
+                  className="absolute inset-0 z-10 grid place-items-center bg-base-100/80 p-lg"
+                  data-asleep
+                >
+                  {asleep}
+                </div>
+              ) : null}
+            </div>
+          </div>
         </div>
       </main>
     </div>
+  );
+}
+
+const railIcons = new Map<string, LucideIcon>([
+  ["preview", AppWindow],
+  ["processes", Cpu],
+  ["ports", Plug],
+  ["files", Folder],
+  ["usage", Gauge],
+]);
+
+/** One view on the icon rail: the icon, a tooltip, a count where there is one. */
+function RailTab({
+  item,
+  selected,
+  onSelect,
+}: {
+  item: ComputerPageTab;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const Icon = railIcons.get(item.id) ?? Square;
+  return (
+    <Tooltip side="right">
+      <TooltipTrigger
+        role="tab"
+        aria-selected={selected}
+        tabIndex={selected ? 0 : -1}
+        data-tab-value={item.id}
+        className={cn(
+          "btn btn-ghost btn-sm relative size-8 min-h-0 p-0",
+          selected && "bg-base-300 text-base-content",
+          !selected && "text-(--stipe-fg-muted)",
+        )}
+        onClick={onSelect}
+      >
+        <Icon aria-hidden="true" className="size-4" />
+        <span className="sr-only">{item.label}</span>
+        {item.count === undefined ? null : (
+          <span
+            aria-hidden="true"
+            className="absolute -top-px -right-px min-w-4 rounded-full bg-base-content px-2xs text-center font-mono text-[10px] leading-4 text-base-100"
+          >
+            {item.count}
+          </span>
+        )}
+      </TooltipTrigger>
+      <TooltipContent>{item.label}</TooltipContent>
+    </Tooltip>
   );
 }

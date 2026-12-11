@@ -44,10 +44,13 @@ export function computerStateWord(runtime: ComputerRuntimeState): string {
 export function ComputerState({
   runtime,
   detail,
+  dotOnly = false,
   className,
 }: {
   runtime: ComputerRuntimeState;
   detail?: string | null | undefined;
+  /** Only the dot is drawn; the word stays for screen readers and the tooltip. */
+  dotOnly?: boolean;
   className?: string;
 }) {
   const word = computerStateWord(runtime);
@@ -62,7 +65,18 @@ export function ComputerState({
           ? "pulse"
           : "none"
       }
-      label={detail ? `${word} · ${detail}` : word}
+      title={detail ? `${word} · ${detail}` : word}
+      label={
+        dotOnly ? (
+          <span className="sr-only">
+            {detail ? `${word} · ${detail}` : word}
+          </span>
+        ) : detail ? (
+          `${word} · ${detail}`
+        ) : (
+          word
+        )
+      }
     />
   );
 }

@@ -1,5 +1,20 @@
 # @fungi.computer/shed
 
+## 0.16.0
+
+### Minor Changes
+
+- Changes since 0.15.8:
+
+  - fix(shed): keep the unbilled fact in the strip and move its consumers to
+    Details
+  - fix(shed): inset the strip, keep the terminal bar when asleep, name the
+    power switch
+  - feat(shed): one-strip Computer page with icon rail and asleep card
+  - fix(shed): top inset and terminal edge
+  - fix(shed): align header, tabs and Details on one left edge
+  - feat(shed): command-bar Computer header and left-aligned preview guide
+
 ## 0.15.8
 
 ### Patch Changes

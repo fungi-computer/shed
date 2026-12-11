@@ -966,7 +966,7 @@ export function TerminalPanel({
         <div ref={paneRef} className="relative min-h-0 flex-1 overflow-hidden">
           <div
             ref={hostRef}
-            className={`terminal-host absolute inset-0 overflow-hidden px-2 pt-1 pb-0.5${screen ? " opacity-0" : ""}`}
+            className={`terminal-host absolute inset-0 overflow-hidden px-[var(--shed-edge,0.5rem)] pt-1 pb-0.5${screen ? " opacity-0" : ""}`}
             aria-hidden={screen ? true : undefined}
           />
           {screen ? (

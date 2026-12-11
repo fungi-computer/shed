@@ -5,6 +5,7 @@ import type {
 import { Button } from "@fungi.computer/caps/components/button";
 import { IconButton } from "@fungi.computer/caps/components/icon-button";
 import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
+import { CopyField } from "@fungi.computer/caps/components/copy-field";
 import { Select } from "@fungi.computer/caps/components/select";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -35,7 +36,7 @@ export function PreviewPane({
   port,
   onPortChange,
   onExpose,
-  quiet,
+  onUseTerminal,
   silent = null,
   failure = null,
 }: {
@@ -47,8 +48,8 @@ export function PreviewPane({
   onPortChange: (port: number) => void;
   /** Go where a port can be exposed. */
   onExpose?: (() => void) | undefined;
-  /** A state that replaces the frame, such as a sleeping Computer. */
-  quiet?: ReactNode;
+  /** Go to the terminal, where a server is started. */
+  onUseTerminal?: (() => void) | undefined;
   /**
    * The terminal already says why nothing can be shown, so this pane keeps to
    * one dimmed line of what it waits for.
@@ -70,14 +71,12 @@ export function PreviewPane({
         )}
       </PreviewQuiet>
     );
-  if (quiet) return <PreviewQuiet>{quiet}</PreviewQuiet>;
   if (status === "not-configured")
     return (
-      <PreviewQuiet>
-        <PreviewNote title="Previews aren't set up here">
-          Commands still run in the terminal.
-        </PreviewNote>
-      </PreviewQuiet>
+      <PreviewGuide
+        note="Previews aren't set up here. Commands still run in the terminal."
+        onUseTerminal={onUseTerminal}
+      />
     );
   if (ports === null && status === "loading")
     return (
@@ -85,27 +84,22 @@ export function PreviewPane({
         <LoadingState message="Loading previews" size="sm" framed={false} />
       </PreviewQuiet>
     );
-  if (preview === null)
+  if (preview === null && (status === "error" || status === "unavailable"))
     return (
       <PreviewQuiet>
-        <PreviewNote
-          title={
-            status === "error" || status === "unavailable"
-              ? "Previews can't be listed right now"
-              : "Nothing to preview yet"
-          }
-          action={
-            onExpose && status !== "unavailable" && failure === null ? (
-              <Button size="sm" variant="outline" onClick={onExpose}>
-                Expose a port
-              </Button>
-            ) : null
-          }
-        >
+        <PreviewNote title="Previews can't be listed right now">
           {failure ??
             "Start a web server, then expose its port to see it here."}
         </PreviewNote>
       </PreviewQuiet>
+    );
+  if (preview === null)
+    return failure !== null ? (
+      <PreviewQuiet>
+        <PreviewNote title="Nothing to preview yet">{failure}</PreviewNote>
+      </PreviewQuiet>
+    ) : (
+      <PreviewGuide onUseTerminal={onUseTerminal} onExpose={onExpose} />
     );
   const open = () => {
     window.open(preview.previewUrl, "_blank", "noopener,noreferrer");
@@ -178,6 +172,50 @@ export function PreviewPane({
           />
         </div>
       )}
+    </div>
+  );
+}
+
+/** The example server the guide offers: a plain static server on port 3000. */
+const EXAMPLE_COMMAND = "python3 -m http.server 3000";
+
+/**
+ * The empty Preview, left-aligned on the page's edge: what appears here, how
+ * a server and its port relate, a command to try, and the next steps. Where
+ * previews are not set up, `note` says so and Expose is not offered.
+ */
+function PreviewGuide({
+  note,
+  onUseTerminal,
+  onExpose,
+}: {
+  note?: string;
+  onUseTerminal?: (() => void) | undefined;
+  onExpose?: (() => void) | undefined;
+}) {
+  return (
+    <div
+      className="flex max-w-xl flex-col items-start gap-sm px-xl py-md"
+      data-preview-quiet
+      data-preview-guide
+    >
+      <h2 className="m-0 text-sm font-semibold">Your app appears here</h2>
+      <p className="m-0 text-sm text-(--stipe-fg-muted)" role="status">
+        {note ?? "Run a web server in the terminal, then expose its port."}
+      </p>
+      <CopyField value={EXAMPLE_COMMAND} className="w-full" />
+      <div className="flex items-center gap-sm">
+        {onUseTerminal ? (
+          <Button size="sm" variant="outline" onClick={onUseTerminal}>
+            Use terminal
+          </Button>
+        ) : null}
+        {note === undefined && onExpose ? (
+          <Button size="sm" variant="outline" onClick={onExpose}>
+            Expose a port
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

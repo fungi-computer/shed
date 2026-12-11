@@ -53,7 +53,7 @@ import { UsageTab } from "./computers/usage-tab.js";
 import { FilesTab } from "./computers/files-tab.js";
 import { PortsTab } from "./computers/ports-tab.js";
 import { ProcessesTab } from "./computers/processes-tab.js";
-import { RuntimeNote } from "./computers/runtime-notes.js";
+import { RuntimeCard } from "./computers/runtime-notes.js";
 import {
   coefficientToUsd,
   formatDuration,
@@ -459,24 +459,35 @@ const sizeLabels = {
   string
 >;
 
-/** The facts the host reports for this Computer: where it runs and how long it has been up. */
+type HostFacts = Readonly<{
+  facts: readonly (string | null)[];
+  price: string | null;
+  /** Every rate is zero: self-hosted or local, so Fungi bills nothing. */
+  unbilled: boolean;
+}>;
+
+/**
+ * What the host reports for this Computer: the price for the header, and the
+ * facts for Details (where it runs, how long it has been up, its size).
+ */
 function hostFacts(
   snapshot: ComputerInstrumentSnapshot | null,
   uptimeSeconds: number | null,
-): readonly (string | null)[] {
+): HostFacts {
   const backend =
     snapshot?.backends.find((item) => item.kind !== "local") ??
     snapshot?.backends[0];
   const rates = snapshot?.rates ?? [];
-  const prices =
-    rates.length > 0 && rates.every((rate) => rate.hourlyCoefficient === 0)
-      ? ["not billed by Fungi"]
-      : rates.map((rate) =>
-          rate.hourlyCoefficient === 0
-            ? "local, not billed"
-            : `${rates.length > 1 ? `${backendLabels[rate.kind]} ` : ""}${formatHourly(coefficientToUsd(rate.hourlyCoefficient))}`,
-        );
-  return [
+  const unbilled =
+    rates.length > 0 && rates.every((rate) => rate.hourlyCoefficient === 0);
+  const prices = unbilled
+    ? ["not billed by Fungi"]
+    : rates.map((rate) =>
+        rate.hourlyCoefficient === 0
+          ? "local, not billed"
+          : `${rates.length > 1 ? `${backendLabels[rate.kind]} ` : ""}${formatHourly(coefficientToUsd(rate.hourlyCoefficient))}`,
+      );
+  const facts = [
     backend ? backendLabels[backend.kind] : null,
     backend?.folderLabel ?? null,
     uptimeSeconds === null ? null : `up ${formatDuration(uptimeSeconds)}`,
@@ -485,8 +496,12 @@ function hostFacts(
     snapshot?.size
       ? `${String(snapshot.size.vcpus)} vCPU · ${String(snapshot.size.memoryGib)} GiB`
       : null,
-    ...prices,
   ];
+  return {
+    facts,
+    price: prices.length > 0 ? prices.join(" · ") : null,
+    unbilled,
+  };
 }
 
 /** What the terminal needs to know of the Computer's runtime. */
@@ -599,6 +614,7 @@ export function ShedWorkspaceView({
   useEffect(() => {
     watchUsage?.(tab === "usage");
   }, [watchUsage, tab]);
+  const [terminalVisits, setTerminalVisits] = useState(0);
   const [terminalCommand, setTerminalCommand] = useState<Readonly<{
     id: number;
     command: string;
@@ -745,25 +761,43 @@ export function ShedWorkspaceView({
       >
         Add a hosted Computer
       </Button>
-    ) : start &&
-      (runtime?.state === "sleeping" ||
-        // The terminal card offers Start again; two buttons would say it twice.
-        (runtime?.state === "start_failed" && !terminalSaysIt)) ? (
-      <Button size="sm" loading={start.pending} onClick={start.run}>
-        {runtime.state === "sleeping" ? "Wake" : "Start again"}
-      </Button>
-    ) : stop &&
-      runtime?.state === "running" &&
-      snapshot?.backends.some((backend) => backend.kind !== "local") ? (
-      <Button
-        size="sm"
-        variant="outline"
-        loading={stop.pending}
-        onClick={stop.run}
-      >
-        Stop
-      </Button>
     ) : null;
+  // The power switch is the one way to wake or stop: on while running,
+  // off while asleep. Starting and queued Computers show it on and busy.
+  const hostedRunning = snapshot?.backends.some(
+    (backend) => backend.kind !== "local",
+  );
+  const power =
+    execOnly || runtime === null
+      ? undefined
+      : runtime.state === "sleeping" && start
+        ? {
+            on: false,
+            pending: start.pending,
+            label: "Asleep: turn on to wake",
+            onChange: start.run,
+          }
+        : runtime.state === "running" && stop && hostedRunning
+          ? {
+              on: true,
+              pending: stop.pending,
+              label: "Running: turn off to stop",
+              onChange: stop.run,
+            }
+          : runtime.state === "starting" || runtime.state === "queued"
+            ? {
+                on: true,
+                pending: true,
+                label: "Starting: it will be on in a moment",
+                onChange: () => undefined,
+              }
+            : undefined;
+  const runtimeAction =
+    start && runtime?.state === "sleeping"
+      ? { label: "Wake", run: start.run, pending: start.pending }
+      : start && runtime?.state === "start_failed"
+        ? { label: "Start again", run: start.run, pending: start.pending }
+        : null;
   // Commands run but this window may not read the Computer's details: Stop,
   // Usage, Files and the facts line all need the list right as well.
   const detailsMissing =
@@ -792,10 +826,12 @@ export function ShedWorkspaceView({
     computer?.usage?.kind === "recorded"
       ? formatRecordedCost(computer.usage.today)
       : null;
-  const facts = [
-    ...hostFacts(snapshot, uptime),
-    todayCost === null ? null : `${todayCost} today`,
-  ];
+  const host = hostFacts(snapshot, uptime);
+  // A Computer Fungi does not bill says so in the strip, not a zero figure.
+  const cost =
+    todayCost === null || host.unbilled ? host.price : `${todayCost} today`;
+  // When the strip shows today's cost, the hourly rate stays in Details.
+  const facts = cost === host.price ? host.facts : [...host.facts, host.price];
   const canReadFiles = app?.capabilities.has(computerList) === true;
   // A host with neither a terminal nor previews has nothing for the Preview
   // tab to show, so the command runner takes the page.
@@ -809,6 +845,18 @@ export function ShedWorkspaceView({
         name={name}
         runtime={runtime}
         facts={execOnly && snapshot === null ? ["local", ...facts] : facts}
+        cost={cost}
+        power={power}
+        asleep={
+          runtime && runtime.state !== "running" ? (
+            <RuntimeCard
+              name={name}
+              runtime={runtime}
+              processes={processes}
+              action={runtimeAction}
+            />
+          ) : undefined
+        }
         action={headerAction}
         onNewComputer={
           newComputer
@@ -847,17 +895,6 @@ export function ShedWorkspaceView({
                                 : null
                       }
                       failure={portFailure?.message ?? null}
-                      quiet={
-                        runtime &&
-                        runtime.state !== "running" &&
-                        !terminalSaysIt ? (
-                          <RuntimeNote
-                            name={name}
-                            runtime={runtime}
-                            processes={processes}
-                          />
-                        ) : undefined
-                      }
                       ports={ports}
                       status={portStatus}
                       processes={processes}
@@ -866,6 +903,13 @@ export function ShedWorkspaceView({
                       onExpose={() => {
                         setTab("ports");
                       }}
+                      onUseTerminal={
+                        terminalAvailable
+                          ? () => {
+                              setTerminalVisits((count) => count + 1);
+                            }
+                          : undefined
+                      }
                     />
                   ),
                 },
@@ -970,9 +1014,12 @@ export function ShedWorkspaceView({
           )
         }
         terminalRequest={
-          terminalCommand?.computerId === computerId
-            ? terminalCommand.id
-            : undefined
+          terminalVisits === 0 && terminalCommand?.computerId !== computerId
+            ? undefined
+            : terminalVisits +
+              (terminalCommand?.computerId === computerId
+                ? terminalCommand.id
+                : 0)
         }
         terminalLabel={execOnly ? "Commands" : undefined}
       />

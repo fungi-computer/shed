@@ -2,23 +2,39 @@ import type {
   ComputerProcess,
   ComputerRuntimeState,
 } from "@fungi.computer/agar/computer";
+import { Button } from "@fungi.computer/caps/components/button";
 import { Loader } from "@fungi.computer/caps/components/loader";
+import type { ReactNode } from "react";
 import { asSentence } from "../sentence.js";
-import { PreviewNote } from "./preview-pane.js";
+
+/** The one start a card offers: Wake, or Start again after a failed start. */
+export type RuntimeCardAction = Readonly<{
+  label: string;
+  run: () => void;
+  pending: boolean;
+}>;
 
 /**
- * What the page says in place of the preview while the Computer is not
- * running. Only states the host reports appear: no step list, no estimate.
+ * The calm card over a dimmed page while the Computer is not running: what
+ * state it is in, what it stopped, and the one way back. Only states the host
+ * reports appear: no step list, no estimate.
  */
-export function RuntimeNote({
+export function RuntimeCard({
   name,
   runtime,
   processes,
+  action,
 }: {
   name: string;
   runtime: ComputerRuntimeState;
   processes: readonly ComputerProcess[] | null;
+  action: RuntimeCardAction | null;
 }) {
+  const button = action ? (
+    <Button size="sm" loading={action.pending} onClick={action.run}>
+      {action.label}
+    </Button>
+  ) : null;
   switch (runtime.state) {
     case "running":
       return null;
@@ -28,41 +44,63 @@ export function RuntimeNote({
           ?.filter((process) => process.endedReason === "idle-sleep")
           .map((process) => process.command) ?? [];
       return (
-        <PreviewNote title={`${name} is asleep`}>
-          {runtime.reason ?? "It costs nothing while asleep. Files are saved."}
+        <Card title="Asleep" action={button}>
           {stopped.length > 0 ? (
             <>
-              {" "}
-              Processes that were running stopped:{" "}
-              <span className="font-mono">{stopped.join(", ")}</span>.
+              Wake to resume{" "}
+              <span className="font-mono">{stopped.join(" and ")}</span>.
             </>
-          ) : null}
-        </PreviewNote>
+          ) : (
+            (runtime.reason ??
+            "It costs nothing while asleep. Files are saved.")
+          )}
+        </Card>
       );
     }
     case "starting":
       return (
-        <div
-          className="flex items-center gap-sm text-sm text-(--stipe-fg-muted)"
-          role="status"
-        >
-          <Loader size="sm" tone="current" label={`Starting ${name}`} />
-          Starting {name}
-        </div>
+        <Card title={`Starting ${name}`} action={null}>
+          <span className="flex items-center gap-sm">
+            <Loader size="sm" tone="current" label={`Starting ${name}`} />
+            It wakes with its files where you left them.
+          </span>
+        </Card>
       );
     case "queued":
       return (
-        <PreviewNote title={`${name} is queued`}>
+        <Card title={`${name} is queued`} action={null}>
           It starts when capacity is available.
-        </PreviewNote>
+        </Card>
       );
     case "start_failed":
       return (
-        <PreviewNote title={`${name} didn't start`}>
+        <Card title={`${name} didn't start`} action={button}>
           {runtime.reason === undefined
             ? "Start it again. Its files are where you left them."
             : asSentence(runtime.reason)}
-        </PreviewNote>
+        </Card>
       );
   }
+}
+
+function Card({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children: ReactNode;
+  action: ReactNode;
+}) {
+  return (
+    <div
+      className="flex max-w-md flex-col items-start gap-sm rounded-box border border-base-300 bg-base-200 p-lg"
+      role="status"
+      data-runtime-card
+    >
+      <h2 className="m-0 text-sm font-semibold">{title}</h2>
+      <p className="m-0 text-sm text-(--stipe-fg-muted)">{children}</p>
+      {action}
+    </div>
+  );
 }

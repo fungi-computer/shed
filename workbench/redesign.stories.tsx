@@ -4,7 +4,6 @@ import type { ComputerCreateOutcome } from "@fungi.computer/agar/computer-contra
 import { Button } from "@fungi.computer/caps/components/button";
 import { Toaster } from "@fungi.computer/caps/components/toaster";
 import { useState } from "react";
-import { ComputerFacts } from "../src/computers/computer-facts.js";
 import { ComputerRail } from "../src/computers/computer-rail.js";
 import {
   stateDetail,
@@ -31,7 +30,9 @@ export const StateAndFacts = () => (
               detail={stateDetail(computer)}
             />
           </span>
-          <ComputerFacts facts={summaryFacts(computer)} />
+          <p className="m-0 text-xs text-(--stipe-fg-muted)">
+            {summaryFacts(computer).join(" · ")}
+          </p>
         </li>
       ))}
     </ul>
