@@ -4127,8 +4127,8 @@ packages:
   strnum@2.5.1:
     resolution: {integrity: sha512-UM4nTLWzQiDBseVxUGxN0wJzIk0UU89Qi7pKXz9qISo+lhviJikTuikBsK/oFRlpvYHvSdz0TVoLyQ+sEpYwxA==}
 
-  strtok3@10.8.0:
-    resolution: {integrity: sha512-e6bW3fD6V01DPmcbLfNtn0cjsiHvTKS/hivgbzqYMfHb/nLes4QQ0H5QBxlkPQayF4xv08AvlSgptGwN86Eemw==}
+  strtok3@10.9.0:
+    resolution: {integrity: sha512-zj46JvEMz1lvN5R2YMPYTNg9nJLoJ47W/v6D22kv3Uvp8J54jWdU9oo8r18Dwy1C8FyFM99/PXX1HLs89HHGdw==}
     engines: {node: '>=18'}
 
   style-to-object@2.0.2:
@@ -7185,7 +7185,7 @@ snapshots:
   file-type@21.3.4:
     dependencies:
       '@tokenizer/inflate': 0.4.1
-      strtok3: 10.8.0
+      strtok3: 10.9.0
       token-types: 6.2.0
       uint8array-extras: 1.6.0
     transitivePeerDependencies:
@@ -9071,7 +9071,7 @@ snapshots:
     dependencies:
       anynum: 1.0.1
 
-  strtok3@10.8.0:
+  strtok3@10.9.0:
     dependencies:
       '@tokenizer/token': 0.3.0
 
