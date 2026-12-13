@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/shed",
-  "version": "0.16.12",
+  "version": "0.16.13",
   "scripts": {
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p backend/tsconfig.json --noEmit",
@@ -8,11 +8,11 @@
   },
   "dependencies": {
     "@fungi.computer/cairn": "0.1.1",
-    "@fungi.computer/agar": "0.42.1",
+    "@fungi.computer/agar": "0.43.0",
     "@fungi.computer/caps": "0.20.8",
     "@fungi.computer/sigils": "0.3.3",
     "@fungi.computer/stipe": "0.1.2",
-    "@fungi.computer/whistle": "0.4.0",
+    "@fungi.computer/whistle": "0.4.1",
     "ghostty-web": "0.4.0",
     "just-bash": "3.4.2",
     "lucide-react": "0.460.0",
@@ -23,10 +23,10 @@
     "@tanstack/react-query": "5.102.8",
     "effect": "4.0.2",
     "zod": "4.4.3",
-    "@fungi.computer/braid": "0.6.63",
+    "@fungi.computer/braid": "0.6.64",
     "@fungi.computer/gills": "0.4.0",
-    "@fungi.computer/computer-contract": "0.6.38",
-    "@fungi.computer/agar-browser": "0.3.12",
+    "@fungi.computer/computer-contract": "0.6.39",
+    "@fungi.computer/agar-browser": "0.3.13",
     "shell-quote": "1.10.0"
   },
   "devDependencies": {

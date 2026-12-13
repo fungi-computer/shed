@@ -124,7 +124,7 @@ export function NewComputerDialog({
           <DialogTitle>New Computer</DialogTitle>
           {/* Sections part with hairlines; the dialog is the only frame. */}
           <div className="grid divide-y divide-base-300 border-y border-base-300">
-            <div className="grid gap-xs py-lg">
+            <div className="grid gap-xs py-md">
               <label
                 htmlFor={nameId}
                 className="text-[11px] font-semibold uppercase tracking-wide text-(--stipe-fg-muted)"
@@ -136,15 +136,15 @@ export function NewComputerDialog({
                 name="name"
                 autoComplete="off"
                 spellCheck={false}
-                className="font-mono"
-                placeholder="Leave blank for a generated name"
+                className="input-sm font-mono"
+                placeholder="Leave blank to generate a name"
                 value={name}
                 onChange={(event) => {
                   setName(event.currentTarget.value);
                 }}
               />
             </div>
-            <div className="grid gap-sm py-lg">
+            <div className="grid gap-sm py-md">
               <span
                 id={`${nameId}-size`}
                 className="text-[11px] font-semibold uppercase tracking-wide text-(--stipe-fg-muted)"
@@ -158,23 +158,23 @@ export function NewComputerDialog({
                   const next = sizes.find((size) => size.id === value);
                   if (next) setSizeId(next.id);
                 }}
-                className="grid grid-cols-1 gap-xs sm:grid-cols-3"
+                className="grid grid-cols-1 gap-xs"
               >
                 {sizes.map((size) => (
                   <label
                     key={size.id}
                     data-size={size.id}
                     className={cn(
-                      "grid cursor-pointer grid-cols-[auto_1fr] items-center content-start gap-x-sm rounded-field border-l-2 border-transparent px-md py-sm transition-colors hover:bg-base-200/70",
+                      "grid min-h-8 cursor-pointer grid-cols-[auto_1fr_auto_auto] items-center gap-x-sm rounded-field border-l-2 border-transparent px-xs text-sm transition-colors hover:bg-base-200/70",
                       size.id === sizeId && "border-secondary bg-secondary/15",
                     )}
                   >
                     <RadioGroupItem value={size.id} aria-label={size.label} />
                     <span className="font-semibold">{size.label}</span>
-                    <span className="col-start-2 whitespace-nowrap font-mono text-xs text-(--stipe-fg-muted)">
+                    <span className="font-mono text-xs text-(--stipe-fg-muted)">
                       {sizeResources(size)}
                     </span>
-                    <span className="col-start-2 mt-xs font-mono text-lg">
+                    <span className="font-mono text-xs">
                       {size.hourlyUsd === null
                         ? "Not billed by Fungi"
                         : formatHourly(size.hourlyUsd)}
@@ -188,7 +188,7 @@ export function NewComputerDialog({
                 </p>
               ) : null}
             </div>
-            <label className="flex items-center gap-md py-lg text-sm">
+            <label className="mt-md flex min-h-8 items-center gap-sm text-sm">
               <Switch
                 checked={internet}
                 onCheckedChange={setInternet}
@@ -201,13 +201,14 @@ export function NewComputerDialog({
             <Button
               type="button"
               variant="ghost"
+              size="sm"
               onClick={() => {
                 onOpenChange(false);
               }}
             >
               Cancel
             </Button>
-            <Button type="submit" loading={creating}>
+            <Button type="submit" size="sm" loading={creating}>
               Create Computer
             </Button>
           </DialogFooter>

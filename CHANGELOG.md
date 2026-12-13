@@ -1,5 +1,21 @@
 # @fungi.computer/shed
 
+## 0.16.13
+
+### Patch Changes
+
+- Changes since 0.16.12:
+
+  - fix(shed): fit computer choices in compact rows
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.43.0
+  - @fungi.computer/whistle@0.4.1
+  - @fungi.computer/agar-browser@0.3.13
+  - @fungi.computer/braid@0.6.64
+  - @fungi.computer/computer-contract@0.6.39
+
 ## 0.16.12
 
 ### Patch Changes
