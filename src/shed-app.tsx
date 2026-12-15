@@ -794,7 +794,7 @@ export function ShedWorkspaceView({
             : undefined;
   const runtimeAction =
     start && runtime?.state === "sleeping"
-      ? { label: "Wake", run: start.run, pending: start.pending }
+      ? { label: "Start", run: start.run, pending: start.pending }
       : start && runtime?.state === "start_failed"
         ? { label: "Start again", run: start.run, pending: start.pending }
         : null;
@@ -989,7 +989,11 @@ export function ShedWorkspaceView({
               key={computerId}
               app={app}
               computerId={computerId}
-              runtime={terminalRuntime(runtime, start)}
+              runtime={
+                stop?.pending
+                  ? { kind: "stopping" }
+                  : terminalRuntime(runtime, start)
+              }
               allowAccess={() => requestComputerAccess(app)}
               appHidden={liveContext?.visibility === "hidden"}
               onStatusChange={onTerminalStatus}

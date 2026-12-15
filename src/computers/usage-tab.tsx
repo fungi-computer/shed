@@ -60,13 +60,13 @@ export function UsageTab({
   const cost = (period: typeof usage.today) =>
     formatRecordedCost(period) ?? "—";
   const stats = [
-    { label: "Awake today", value: awake(usage.today) },
+    { label: "Recorded awake today", value: awake(usage.today) },
     {
       label: "Cost today",
       value: cost(usage.today),
     },
     {
-      label: "Awake this month",
+      label: "Recorded awake this month",
       value: awake(usage.month),
     },
     {
@@ -98,7 +98,8 @@ export function UsageTab({
       </div>
       <p className="m-0 text-sm text-(--stipe-fg-muted)">
         Billed per second while awake. Sleeping is free. Periods use UTC. Costs
-        reflect when charges were recorded.
+        reflect when charges were recorded. Usage is recorded at checkpoints, so
+        these totals can lag behind the Computer's live uptime.
       </p>
       <p className="m-0 text-xs text-(--stipe-fg-muted)">{note}</p>
     </section>

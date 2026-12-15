@@ -44,7 +44,7 @@ export function RuntimeCard({
           ?.filter((process) => process.endedReason === "idle-sleep")
           .map((process) => process.command) ?? [];
       return (
-        <Card title="Asleep" action={button}>
+        <Card title="Computer is stopped" action={button}>
           {stopped.length > 0 ? (
             <>
               Wake to resume{" "}

@@ -6,6 +6,7 @@ export type TerminalRuntime =
   /** Running, or not known (no details read): connecting is the right move. */
   | Readonly<{ kind: "ready" }>
   | Readonly<{ kind: "starting"; position?: number }>
+  | Readonly<{ kind: "stopping" }>
   | { kind: "asleep"; reason?: string; wake?: TerminalRuntimeAction }
   | {
       kind: "start_failed";
@@ -57,6 +58,13 @@ export function terminalFailureCopy(input: {
     manualRetry: false,
   } as const;
   switch (runtime.kind) {
+    case "stopping":
+      return {
+        ...none,
+        title: "Computer is stopping",
+        description: "The terminal is closed while it stops.",
+        progress: true,
+      };
     case "starting":
       // A queue's count lives in the header chip; saying it twice would give
       // two numbers for one place in line.
@@ -75,7 +83,7 @@ export function terminalFailureCopy(input: {
     case "asleep":
       return {
         ...none,
-        title: "Your Computer is asleep",
+        title: "Computer is stopped",
         description:
           runtime.reason === undefined
             ? "It costs nothing while asleep. Files are saved."
@@ -83,7 +91,7 @@ export function terminalFailureCopy(input: {
         action:
           runtime.wake === undefined
             ? null
-            : { ...runtime.wake, label: "Wake" },
+            : { ...runtime.wake, label: "Start" },
       };
     case "start_failed":
       return {

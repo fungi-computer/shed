@@ -1,5 +1,14 @@
 # @fungi.computer/shed
 
+## 0.16.20
+
+### Patch Changes
+
+- Changes since 0.16.19:
+
+  - fix(shed): preserve live shells through runtime status changes
+  - fix(apps): polish core apps and keep stopped computers stopped
+
 ## 0.16.19
 
 ### Patch Changes

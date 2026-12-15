@@ -295,6 +295,8 @@ const loggedAppErrorSchema = Schema.Struct({
  */
 export function reportCaughtError(cause: unknown): void {
   const typed = Schema.decodeUnknownOption(loggedAppErrorSchema)(cause);
+  if (Option.isSome(typed) && typed.value.code === "DISCONNECTED") return;
+  if (cause instanceof DOMException && cause.name === "AbortError") return;
   console.error(
     "Shed operation failed",
     Option.isSome(typed)

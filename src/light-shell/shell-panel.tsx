@@ -70,7 +70,10 @@ export function ShellPanel({
   // overlay instead of a spinner with no way out.
   const startingScreen =
     screen ??
-    (!hasInformation && terminalState === "starting" && !retrying ? (
+    (!hasInformation &&
+    terminalState === "starting" &&
+    !retrying &&
+    (runtime === undefined || runtime.kind === "ready") ? (
       <div className="grid h-full min-h-0 flex-1 place-items-center">
         <Loader size="sm" tone="primary" label="Starting shell" />
       </div>

@@ -258,17 +258,11 @@ export function TerminalPanel({
       clearTimeout(timer);
     };
   }, [state, failure.autoRetry, attempts, hidden]);
-  // The Computer finished coming up: connect at once rather than on a pause.
-  const lastKind = useRef(runtime.kind);
+  // Runtime changes own the session effect below; a fresh start also resets
+  // the App's failed-connect backoff.
   useEffect(() => {
-    const came = lastKind.current !== "ready" && runtime.kind === "ready";
-    lastKind.current = runtime.kind;
-    if (came && state === "failed") {
-      setAttempts(0);
-      setState("starting");
-      setRetry((value) => value + 1);
-    }
-  }, [runtime.kind, state]);
+    if (runtime.kind === "ready") setAttempts(0);
+  }, [runtime.kind]);
   useEffect(() => {
     if (!terminalReady || !onTerminalReady) return;
     // Resolve the current terminal on every operation: theme/width changes
@@ -638,8 +632,16 @@ export function TerminalPanel({
 
   // Agar owns the authenticated bridge and reconnect lifecycle. Shed owns one
   // terminal session handle and closes it when this Computer/window changes.
+  // Wait for ready before the first attachment. Once open, the live shell is
+  // stronger evidence than an intermediate status; only a confirmed stop ends it.
+  const runtimeAllowsConnection =
+    runtime.kind === "ready" || (state === "open" && runtime.kind !== "asleep");
   useEffect(() => {
     if (!terminalReady) return;
+    if (!runtimeAllowsConnection) {
+      setState("failed");
+      return;
+    }
     let alive = true;
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     let writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
@@ -863,7 +865,14 @@ export function TerminalPanel({
         return undefined;
       });
     };
-  }, [app, computerId, retry, terminalReady, writeOutput]);
+  }, [
+    app,
+    computerId,
+    retry,
+    terminalReady,
+    writeOutput,
+    runtimeAllowsConnection,
+  ]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
