@@ -1,5 +1,19 @@
 # @fungi.computer/shed
 
+## 0.16.21
+
+### Patch Changes
+
+- Changes since 0.16.20:
+
+  - fix(reels): settle native app work during frame capture
+  - fix(reels): restore app renders and guard repository fallow coverage
+
+- @fungi.computer/agar@0.43.6
+  - @fungi.computer/braid@0.6.70
+  - @fungi.computer/agar-browser@0.3.19
+  - @fungi.computer/computer-contract@0.6.40
+
 ## 0.16.20
 
 ### Patch Changes

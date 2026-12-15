@@ -148,8 +148,10 @@ export function ComputerPage({
     const content = body.current;
     if (!element || !content) return;
     const observer = new ResizeObserver(() => {
-      setWidth(element.getBoundingClientRect().width);
-      setBodyHeight(content.getBoundingClientRect().height);
+      // Split sizes are layout pixels, including inside a scaled film/window.
+      // Visual bounds include transforms and can squeeze the terminal to zero.
+      setWidth(element.clientWidth);
+      setBodyHeight(content.clientHeight);
     });
     observer.observe(element);
     observer.observe(content);
