@@ -212,7 +212,7 @@ function failed(
             : isComputerDenied(cause)
               ? "denied"
               : "cause",
-      description: `${failureReason(cause)}.`,
+      description: asSentence(failureReason(cause)),
     },
   };
 }

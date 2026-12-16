@@ -1,5 +1,21 @@
 # @fungi.computer/shed
 
+## 0.16.26
+
+### Patch Changes
+
+- Changes since 0.16.25:
+
+  - fix: align merge proofs with shipped contracts
+  - fix(shed): sentence terminal failure descriptions
+
+- Updated dependencies
+  - @fungi.computer/caps@0.21.0
+  - @fungi.computer/agar@0.44.1
+  - @fungi.computer/braid@0.7.1
+  - @fungi.computer/agar-browser@0.3.23
+  - @fungi.computer/computer-contract@0.6.43
+
 ## 0.16.25
 
 ### Patch Changes
