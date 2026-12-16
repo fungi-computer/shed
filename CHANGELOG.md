@@ -1,5 +1,14 @@
 # @fungi.computer/shed
 
+## 0.16.27
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/braid@0.7.2
+  - @fungi.computer/caps@0.21.1
+
 ## 0.16.26
 
 ### Patch Changes
