@@ -4,10 +4,12 @@ import { useCallback, useState, type ReactNode } from "react";
 import {
   TerminalPanel,
   type LightShellPort,
-  type TerminalState,
   type TerminalStatus,
 } from "../terminal-panel.js";
-import type { TerminalRuntime } from "../terminal-failure.js";
+import type {
+  TerminalRuntime,
+  TerminalState,
+} from "../computers/session-machine.js";
 import { runLightCommand } from "./connector.js";
 
 /**

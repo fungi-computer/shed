@@ -1,19 +1,16 @@
 import { KeycapButton } from "@fungi.computer/caps/components/keycap";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import {
-  failureReason,
   forgetComputerStates,
-  isComputerAccessPending,
-  isComputerDenied,
-  isComputerUnreachable,
   reportCaughtError,
   reportCatchFailure,
   setFailureOnScreen,
 } from "./failure.js";
 import {
-  terminalFailureCopy,
+  computerSession,
   type TerminalRuntime,
-} from "./terminal-failure.js";
+  type TerminalState,
+} from "./computers/session-machine.js";
 import type { AppRoot } from "@fungi.computer/agar";
 import {
   computerTerminal,
@@ -31,6 +28,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useReducer,
   useState,
   type ReactNode,
 } from "react";
@@ -41,7 +39,6 @@ import { LightController, type LightView } from "./light-shell/controller.js";
 import type { KeyInput } from "./light-shell/discipline.js";
 import { renderConnecting, renderWelcome } from "./terminal-welcome.js";
 
-export type TerminalState = "starting" | "open" | "failed" | "closed";
 type TerminalSession = Awaited<ReturnType<typeof openComputerTerminal>>;
 type TerminalSize = Readonly<{ cols: number; rows: number }>;
 const MAX_THEME_REPLAY_BYTES = 4 * 1024 * 1024;
@@ -134,104 +131,17 @@ export function TerminalPanel({
   );
   const sessionRef = useRef<TerminalSession | null>(null);
   const [terminalReady, setTerminalReady] = useState(false);
-  const [state, setState] = useState<TerminalState>("starting");
-  const [retry, setRetry] = useState(0);
-  // The last connect failed because the Computer did not answer (booting or
-  // restarting), so asking again is the fix and Shed does it by itself.
-  const [unreachable, setUnreachable] = useState(false);
-  const [attempts, setAttempts] = useState(0);
-  // The connect failure in one plain sentence, for causes that are not a
-  // Computer that did not answer. The panel names it; no toast repeats it.
-  const [failureCause, setFailureCause] = useState<string | null>(null);
-  // The connect failed because this window may not use the Computer.
-  const [denied, setDenied] = useState(false);
-  // The connect failed because a permission change is not yet delivered.
-  const [pending, setPending] = useState(false);
-  const [allowing, setAllowing] = useState(false);
-  const deniedNow = useRef(false);
-  // The terminal failed at least once since it last opened.
-  const failedSinceOpen = useRef(false);
-  deniedNow.current = denied;
-  const retryNow = () => {
-    setState("starting");
-    if (!terminalReady) setDisplayRetry((value) => value + 1);
-    else setRetry((value) => value + 1);
-  };
+  const [sessionState, send] = useReducer(
+    computerSession.step,
+    computerSession.create(computerId, runtime),
+  );
+  useEffect(() => {
+    send({ type: "computer", computerId, runtime });
+  }, [computerId, runtime]);
   const [computerName, setComputerName] = useState<string | null>(null);
   const [information, setInformation] =
     useState<ComputerTerminalInformation | null>(null);
-  // The card stays through automatic retries: only an open terminal ends it.
-  // After a grant the terminal connects again; the quiet around it holds until
-  // it opens or fails afresh.
-  const [afterGrant, setAfterGrant] = useState(false);
-  const retrying = state === "starting" && (unreachable || pending);
-  const connectingAfterGrant = state === "starting" && afterGrant;
-  useEffect(() => {
-    onStatusChange?.({ name: computerName, state, information, retrying });
-  }, [computerName, state, information, retrying, onStatusChange]);
-  // Access was granted (the request resolved, or the host replaced this
-  // window's capabilities in place): connect again at once, once.
-  const reconnectAfterGrant = () => {
-    if (!deniedNow.current) return;
-    deniedNow.current = false;
-    setAfterGrant(true);
-    setDenied(false);
-    setFailureCause(null);
-    setAttempts(0);
-    setState("starting");
-    setRetry((value) => value + 1);
-  };
-  const allow = async (ask: () => Promise<boolean>) => {
-    setAllowing(true);
-    try {
-      if (await ask()) reconnectAfterGrant();
-    } finally {
-      setAllowing(false);
-    }
-  };
-  const reconnectRef = useRef(reconnectAfterGrant);
-  reconnectRef.current = reconnectAfterGrant;
-  useEffect(() => {
-    if (!denied) return;
-    return app.capabilities.subscribe(() => {
-      // A disconnect empties the directory and bumps its version: not a grant.
-      if (app.lifecycle !== undefined && app.lifecycle.get() !== "connected")
-        return;
-      if (!app.capabilities.has(computerTerminal)) return;
-      reconnectRef.current();
-    });
-  }, [denied, app]);
-  const failure = terminalFailureCopy({
-    runtime,
-    unreachable,
-    cause: failureCause,
-    pending,
-    denied: !denied
-      ? null
-      : allowAccess === undefined
-        ? "unavailable"
-        : {
-            run: () => {
-              void allow(allowAccess);
-            },
-            pending: allowing,
-          },
-  });
-  const failureShown = (state === "failed" || retrying) && !screen;
-  // The panel says the Computer's state in place, from the first failure until
-  // a terminal opens, so no toast joins it, not even between retries.
-  const claimed =
-    state === "failed" || retrying || connectingAfterGrant || allowing;
-  useEffect(() => {
-    setFailureOnScreen("terminal", claimed);
-    return () => {
-      setFailureOnScreen("terminal", false);
-    };
-  }, [claimed]);
-  // A hidden tab is not retried: nobody is looking, and a retry loop there
-  // only spends the Computer's attention.
   const [tabHidden, setHidden] = useState(() => document.hidden);
-  const hidden = tabHidden || appHidden;
   useEffect(() => {
     const sync = () => {
       setHidden(document.hidden);
@@ -241,28 +151,67 @@ export function TerminalPanel({
       document.removeEventListener("visibilitychange", sync);
     };
   }, []);
-  // A Computer that did not answer while it should be up is asked again by
-  // itself after a growing pause. A starting, sleeping or failed Computer is
-  // never hammered: its own state says what has to happen first.
+  const allow = async (ask: () => Promise<boolean>) => {
+    const revision = sessionState.revision;
+    send({ type: "grant-started", revision });
+    try {
+      if (await ask()) send({ type: "granted", revision });
+    } finally {
+      send({ type: "grant-finished", revision });
+    }
+  };
+  const sessionView = computerSession.view(sessionState, {
+    hidden: tabHidden || appHidden,
+    covered: Boolean(screen),
+    allowAccess:
+      allowAccess === undefined
+        ? undefined
+        : () => {
+            void allow(allowAccess);
+          },
+  });
+  const state = sessionView.phase;
+  const retrying = sessionView.retrying;
+  const failure = sessionView.failure;
+  const failureShown = sessionView.showMessage;
+  const connection = sessionView.connection;
+  const sessionComputerId = sessionState.computerId;
+  const retryNow = () => {
+    send({ type: "retry", revision: sessionState.revision });
+    if (!terminalReady) setDisplayRetry((value) => value + 1);
+  };
   useEffect(() => {
-    if (state !== "failed" || !failure.autoRetry || hidden) return;
-    const timer = setTimeout(
-      () => {
-        setAttempts((value) => value + 1);
-        setState("starting");
-        setRetry((value) => value + 1);
-      },
-      Math.min(30_000, 2_000 * 2 ** attempts),
-    );
+    onStatusChange?.({ name: computerName, state, information, retrying });
+  }, [computerName, state, information, retrying, onStatusChange]);
+  useEffect(() => {
+    if (!sessionView.denied) return;
+    return app.capabilities.subscribe(() => {
+      if (app.lifecycle !== undefined && app.lifecycle.get() !== "connected")
+        return;
+      if (app.capabilities.has(computerTerminal))
+        send({ type: "granted", revision: sessionState.revision });
+    });
+  }, [sessionView.denied, sessionState.revision, app]);
+  const claimed = sessionView.where === "panel";
+  useEffect(() => {
+    setFailureOnScreen("terminal", claimed);
+    return () => {
+      setFailureOnScreen("terminal", false);
+    };
+  }, [claimed]);
+  useEffect(() => {
+    if (sessionState.recovered > 0) forgetComputerStates();
+  }, [sessionState.recovered]);
+  useEffect(() => {
+    if (sessionView.retryAfterMs === null) return;
+    const revision = sessionState.revision;
+    const timer = setTimeout(() => {
+      send({ type: "retry", revision, automatic: true });
+    }, sessionView.retryAfterMs);
     return () => {
       clearTimeout(timer);
     };
-  }, [state, failure.autoRetry, attempts, hidden]);
-  // Runtime changes own the session effect below; a fresh start also resets
-  // the App's failed-connect backoff.
-  useEffect(() => {
-    if (runtime.kind === "ready") setAttempts(0);
-  }, [runtime.kind]);
+  }, [sessionView.retryAfterMs, sessionState.revision]);
   useEffect(() => {
     if (!terminalReady || !onTerminalReady) return;
     // Resolve the current terminal on every operation: theme/width changes
@@ -586,8 +535,8 @@ export function TerminalPanel({
                 reportCaughtError(cause);
                 return;
               }
-              reportCatchFailure("The terminal operation failed", cause);
-              setState("failed");
+              reportCaughtError(cause);
+              send({ type: "display-failed", computerId, cause });
             });
         }, themeRoot);
         resizeObserver = new ResizeObserver(resize);
@@ -601,8 +550,8 @@ export function TerminalPanel({
           reportCaughtError(cause);
           return;
         }
-        reportCatchFailure("The terminal operation failed", cause);
-        setState("failed");
+        reportCaughtError(cause);
+        send({ type: "display-failed", computerId, cause });
       });
 
     return () => {
@@ -630,18 +579,16 @@ export function TerminalPanel({
     };
   }, [displayRetry, sendKey]);
 
-  // Agar owns the authenticated bridge and reconnect lifecycle. Shed owns one
-  // terminal session handle and closes it when this Computer/window changes.
-  // Wait for ready before the first attachment. Once open, the live shell is
-  // stronger evidence than an intermediate status; only a confirmed stop ends it.
-  const runtimeAllowsConnection =
-    runtime.kind === "ready" || (state === "open" && runtime.kind !== "asleep");
+  // The machine owns admission and attempts; this effect only owns handles.
   useEffect(() => {
-    if (!terminalReady) return;
-    if (!runtimeAllowsConnection) {
-      setState("failed");
+    if (
+      !terminalReady ||
+      connection === null ||
+      sessionComputerId !== computerId
+    )
       return;
-    }
+    const revision = connection;
+    send({ type: "connecting", revision });
     let alive = true;
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     let writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
@@ -651,7 +598,6 @@ export function TerminalPanel({
     let lightInput: LightInput | null = null;
     const controller = new AbortController();
     const encoder = new TextEncoder();
-    setState("starting");
     setComputerName(null);
     setInformation(null);
     setView(IDLE_VIEW);
@@ -686,8 +632,11 @@ export function TerminalPanel({
     const detach = () => {
       if (writerRef.current === writer) writerRef.current = null;
       writer?.releaseLock();
+      writer = undefined;
       if (sessionRef.current === session) sessionRef.current = null;
-      void session?.close().catch((cause: unknown) => {
+      const closing = session;
+      session = undefined;
+      void closing?.close().catch((cause: unknown) => {
         reportCaughtError(cause);
         return undefined;
       });
@@ -712,14 +661,17 @@ export function TerminalPanel({
           reportCaughtError(cause);
           return;
         }
-        reportCatchFailure("The terminal operation failed", cause);
-        setState("failed");
+        reportCaughtError(cause);
+        send({ type: "failed", revision, cause });
         return;
+      } finally {
+        if (reader === activeReader) reader = undefined;
+        activeReader.releaseLock();
       }
       if (controller.signal.aborted || sessionRef.current !== opened) return;
       detach();
       if (lightController) lightController.ptyEnded();
-      else setState("closed");
+      else send({ type: "closed", revision });
     };
     // A full command, or the shell ending, needs a session again. No banner,
     // no reset: the light scrollback stays where it is.
@@ -815,35 +767,15 @@ export function TerminalPanel({
         setComputerName(opened.information.computerName);
         setInformation(opened.information);
         const activeReader = attach(opened);
-        setUnreachable(false);
-        setDenied(false);
-        setPending(false);
-        setAfterGrant(false);
-        // A terminal that opens after failing proves the Computer reachable and
-        // this window admitted: what the other reads said meanwhile is stale.
-        if (failedSinceOpen.current) {
-          failedSinceOpen.current = false;
-          forgetComputerStates();
-        }
-        setFailureCause(null);
-        setAttempts(0);
-        setState("open");
+        send({ type: "opened", revision });
         await pump(opened, activeReader);
       } catch (cause) {
         if (controller.signal.aborted) {
           reportCaughtError(cause);
           return;
         }
-        // The panel states this failure in place, so it never also toasts:
-        // one failure, shown once.
-        const waiting = isComputerUnreachable(cause);
-        setUnreachable(waiting);
-        setDenied(isComputerDenied(cause));
-        setPending(isComputerAccessPending(cause));
-        setAfterGrant(false);
-        failedSinceOpen.current = true;
-        setFailureCause(waiting ? null : `${failureReason(cause)}.`);
-        setState("failed");
+        reportCaughtError(cause);
+        send({ type: "failed", revision, cause });
       }
     };
     void start();
@@ -868,10 +800,10 @@ export function TerminalPanel({
   }, [
     app,
     computerId,
-    retry,
+    connection,
     terminalReady,
     writeOutput,
-    runtimeAllowsConnection,
+    sessionComputerId,
   ]);
 
   useEffect(() => {
@@ -1103,9 +1035,7 @@ export function TerminalPanel({
               className="terminal-reopen"
               size="sm"
               variant="accent"
-              onClick={() => {
-                setRetry((value) => value + 1);
-              }}
+              onClick={retryNow}
             >
               Reopen terminal
             </Button>

@@ -43,8 +43,10 @@ import { useFailureOnScreen } from "./use-failure-once.js";
 import { useShedProcesses } from "./shed-processes.js";
 import { useShedPorts } from "./shed-ports.js";
 import { ShedDataContext, useShedData } from "./shed-data.js";
-import type { TerminalState } from "./terminal-panel.js";
-import type { TerminalRuntime } from "./terminal-failure.js";
+import type {
+  TerminalRuntime,
+  TerminalState,
+} from "./computers/session-machine.js";
 import { ShellPanel } from "./light-shell/shell-panel.js";
 import { Sigil } from "@fungi.computer/sigils";
 import { CommandRunner } from "./computers/command-runner.js";

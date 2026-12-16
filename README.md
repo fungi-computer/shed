@@ -190,6 +190,26 @@ stay owned by Shed. Replay callers should reset, resize, write their frame, then
 await `paint()`; a native write callback alone is not a canvas completion
 signal.
 
+## Computer session ownership
+
+`src/computers/session-machine.ts` owns terminal admission, status changes,
+retry timing, permission-delivery recovery and failure presentation. React
+executes its attachment token and renders its view; Ghostty and Agar/Oyster keep
+their renderer and transport handles. Attempt revisions reject late callbacks,
+including permission answers and retry timers for an older Computer.
+
+A terminal failure belongs in its panel, including failures after connection; no
+toast repeats it. The shared Shed notice broker honors that panel claim through
+retries and grant delivery. Hub returns Computer refusals to the App; its mount
+toast is for a final App-bridge disconnection, after removing the iframe. These
+are separate failures, not competing places to show one cause.
+
+`pnpm run test:merge` runs the real Hub-host consumer and the Ghostty/session
+browser proofs, including an OS PTY provided by `script(1)`. It requires the
+ordinary Linux PTY utility, not Docker or a shared temporary project directory.
+The session-model tests run with `test:unit`. These state and recovery proofs
+are no longer nightly-only.
+
 ## This repository
 
 This repository is generated from the App's directory in the Fungi monorepo

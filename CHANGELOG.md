@@ -1,5 +1,25 @@
 # @fungi.computer/shed
 
+## 0.16.25
+
+### Patch Changes
+
+- Changes since 0.16.24:
+
+  - fix(shed): centralize computer session decisions
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.44.0
+  - @fungi.computer/braid@0.7.0
+  - @fungi.computer/caps@0.20.11
+  - @fungi.computer/stipe@0.1.3
+  - @fungi.computer/agar-browser@0.3.22
+  - @fungi.computer/sigils@0.3.3
+  - @fungi.computer/computer-contract@0.6.42
+
 ## 0.16.24
 
 ### Patch Changes
