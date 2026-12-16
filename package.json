@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/shed",
-  "version": "0.16.29",
+  "version": "0.16.30",
   "scripts": {
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p backend/tsconfig.json --noEmit",
@@ -30,7 +30,7 @@
     "shell-quote": "1.10.0"
   },
   "devDependencies": {
-    "@fungi.computer/oyster": "0.82.0",
+    "@fungi.computer/oyster": "0.82.1",
     "@ladle/react": "5.1.1",
     "@tailwindcss/vite": "4.2.1",
     "@types/react": "18.3.3",

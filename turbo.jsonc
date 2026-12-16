@@ -2,6 +2,21 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    "typecheck": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/tooling/deployment/journey/{surface-driver.ts,error-text.d.mts}",
+      ],
+    },
+    "test:merge": {
+      "dependsOn": ["build", "@botanical/repository#build:workbench"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/tooling/deployment/journey/{surface-driver.ts,error-text.mjs,error-text.d.mts}",
+        "$TURBO_ROOT$/apps/hub/src/{computer-errors.ts,door-errors.ts}",
+      ],
+    },
+
     // The backend tests share Shiitake's workerd DurableObject fixture.
     "test:unit": {
       "inputs": [

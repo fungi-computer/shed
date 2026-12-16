@@ -1,5 +1,14 @@
 # @fungi.computer/shed
 
+## 0.16.30
+
+### Patch Changes
+
+- Changes since 0.16.29:
+
+  - fix(deployment): load app journey drivers through native node
+  - fix(deployment): qualify app-owned journey surfaces
+
 ## 0.16.29
 
 ### Patch Changes

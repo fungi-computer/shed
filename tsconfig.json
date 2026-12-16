@@ -25,5 +25,5 @@
     "types": ["node", "vitest/globals"],
     "verbatimModuleSyntax": true
   },
-  "include": ["src", "test/**/*.tsx", "workbench"]
+  "include": ["src", "test/**/*.tsx", "test/**/*.ts", "workbench"]
 }
