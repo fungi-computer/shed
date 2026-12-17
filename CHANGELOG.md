@@ -1,5 +1,25 @@
 # @fungi.computer/shed
 
+## 0.17.0
+
+### Minor Changes
+
+- Changes since 0.16.35:
+
+  - fix(apps): register Inkcap from one command list and check every App's
+    commands
+  - feat(shed): give Games, Trellis schedules and Shed's terminal and preview
+    the list empty state
+  - feat(shed): show empty Shed panes as the list state
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/caps@0.23.0
+  - @fungi.computer/agar-browser@0.3.28
+  - @fungi.computer/computer-contract@0.6.48
+  - @fungi.computer/braid@0.7.9
+
 ## 0.16.35
 
 ### Patch Changes

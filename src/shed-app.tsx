@@ -1,3 +1,4 @@
+import { BookOpen, ShieldCheck } from "lucide-react";
 import { quote } from "shell-quote";
 import { toast, Toaster } from "@fungi.computer/caps/components/toaster";
 import { reportCatchFailure } from "./failure.js";
@@ -7,7 +8,7 @@ import {
   type AppRoot,
 } from "@fungi.computer/agar";
 import { useStore } from "@fungi.computer/agar/react";
-import type { WhistleCommand } from "@fungi.computer/whistle";
+import { shedCommands } from "./commands.js";
 import {
   computerInstrumentControl,
   computerInstrumentRead,
@@ -48,7 +49,6 @@ import type {
   TerminalState,
 } from "./computers/session-machine.js";
 import { ShellPanel } from "./light-shell/shell-panel.js";
-import { Sigil } from "@fungi.computer/sigils";
 import { CommandRunner } from "./computers/command-runner.js";
 import { ComputerPage } from "./computers/computer-page.js";
 import { UsageTab } from "./computers/usage-tab.js";
@@ -389,57 +389,46 @@ function ShedWorkspace({
   );
 }
 
+const openComputersGuide = () => {
+  globalThis.open(
+    "https://docs.fungi.computer/concepts/computer/",
+    "_blank",
+    "noopener",
+  );
+};
+
 export function NoTeamComputersState({
   onAllowAccess,
 }: {
   onAllowAccess?: () => void;
 }) {
   return (
-    <main className="grid h-full min-h-0 grid-cols-1 place-items-center bg-base-100 p-6 text-base-content">
+    <main className="flex h-full min-h-0 flex-col bg-base-100 text-base-content">
       <EmptyState
-        className="w-full max-w-[460px]"
         data-absence="team-computers-empty"
-        visual={<Sigil name="computer" size={32} />}
-        title="No Computer yet."
-        description={
-          onAllowAccess
-            ? "No Computer is attached to this window. Allow Computer access to use one here."
-            : "No Computer is attached to this window."
-        }
-        actions={
-          onAllowAccess ? (
-            <Button size="sm" onClick={onAllowAccess}>
-              Allow Computer access
-            </Button>
-          ) : null
-        }
+        variant="list"
+        title="No Computer in this window"
+        description="Shed runs a terminal, processes and previews on one of your Team's Computers."
+        actionList={[
+          ...(onAllowAccess
+            ? [
+                {
+                  label: "Allow Computer access",
+                  icon: <ShieldCheck />,
+                  onSelect: onAllowAccess,
+                },
+              ]
+            : []),
+          {
+            label: "How Computers work",
+            icon: <BookOpen />,
+            meta: "docs",
+            onSelect: openComputersGuide,
+          },
+        ]}
       />
     </main>
   );
-}
-
-function shedCommands(
-  refreshPorts: () => Promise<void>,
-  refreshProcesses: () => Promise<void>,
-): readonly WhistleCommand<never>[] {
-  return [
-    {
-      id: "refresh-processes",
-      title: "Refresh processes",
-      category: "Computer",
-      description: "Refresh the running processes on this Computer.",
-      projections: { palette: {} },
-      handler: refreshProcesses,
-    },
-    {
-      id: "refresh-ports",
-      title: "Refresh forwarded ports",
-      category: "Computer",
-      description: "Refresh the forwarded ports on this Computer.",
-      projections: { palette: {} },
-      handler: refreshPorts,
-    },
-  ];
 }
 
 const backendLabels = {
@@ -704,36 +693,45 @@ export function ShedWorkspaceView({
 
   if (computerId === null || runtimeMissing)
     return (
-      <main className="grid h-full min-h-0 place-items-center bg-base-100 p-lg text-base-content">
+      <main className="flex h-full min-h-0 flex-col bg-base-100 text-base-content">
         <EmptyState
-          className="max-w-md text-center"
           data-absence={
             runtimeMissing ? "computer-runtime" : "computer-context"
           }
           role="status"
+          variant="list"
           title={
-            runtimeMissing ? "Commands are unavailable" : "No Computer selected"
+            runtimeMissing
+              ? "Commands are unavailable"
+              : "No Computer in this window"
           }
           description={
             runtimeMissing
               ? (liveContext.setup.terminalReason ??
                 "The command runner is not connected. Reopen Shed to reconnect.")
               : computerAccessGranted
-                ? "No Computer is attached to this window."
-                : "No Computer is attached to this window. Allow Computer access to use one here."
+                ? "Shed runs on a Computer your Team owns, and none is attached here."
+                : "Allow Computer access to run Shed on one of your Team's Computers."
           }
-          actions={
-            app && computerId === null && !computerAccessGranted ? (
-              <Button
-                size="sm"
-                onClick={() => {
-                  void requestComputerAccess(app);
-                }}
-              >
-                Allow Computer access
-              </Button>
-            ) : null
-          }
+          actionList={[
+            ...(app && computerId === null && !computerAccessGranted
+              ? [
+                  {
+                    label: "Allow Computer access",
+                    icon: <ShieldCheck />,
+                    onSelect: () => {
+                      void requestComputerAccess(app);
+                    },
+                  },
+                ]
+              : []),
+            {
+              label: "How Computers work",
+              icon: <BookOpen />,
+              meta: "docs",
+              onSelect: openComputersGuide,
+            },
+          ]}
         />
       </main>
     );
@@ -1009,14 +1007,27 @@ export function ShedWorkspaceView({
           ) : execOnly ? (
             <CommandRunner previews={showPreview} processes={data.processes} />
           ) : (
-            <p
-              role="status"
+            <EmptyState
+              className="h-full bg-base-200"
               data-absence="terminal-permission"
-              className="m-0 grid h-full place-items-center bg-base-300 p-lg text-center text-sm shed-terminal-note"
-            >
-              Shed can’t run commands on this Computer yet. Allow Computer
-              access in the window controls.
-            </p>
+              role="status"
+              variant="list"
+              title="Commands are unavailable"
+              description="Shed can’t run commands on this Computer until it has Computer access."
+              actionList={
+                app
+                  ? [
+                      {
+                        label: "Allow Computer access",
+                        icon: <ShieldCheck />,
+                        onSelect: () => {
+                          void requestComputerAccess(app);
+                        },
+                      },
+                    ]
+                  : []
+              }
+            />
           )
         }
         terminalRequest={

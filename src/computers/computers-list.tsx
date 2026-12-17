@@ -1,3 +1,4 @@
+import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { Button } from "@fungi.computer/caps/components/button";
 import { SearchInput } from "@fungi.computer/caps/components/input";
 import {
@@ -6,8 +7,7 @@ import {
   TabsTrigger,
 } from "@fungi.computer/caps/components/tabs";
 import { cn } from "@fungi.computer/caps/lib/cn";
-import { Sigil } from "@fungi.computer/sigils";
-import { Plus, Search } from "lucide-react";
+import { BookOpen, Plus, Search } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ComputerMenu, type ComputerMenuActions } from "./computer-menu.js";
 import {
@@ -383,35 +383,30 @@ function ComputersEmpty({
   fromHourlyUsd: number | undefined;
 }) {
   return (
-    <section
-      className="m-auto grid max-w-md justify-items-center gap-md py-3xl text-center"
+    <EmptyState
       data-absence="computers-empty"
-    >
-      <Sigil name="computer" size={32} />
-      <h2 className="m-0 text-base font-semibold">No Computers yet</h2>
-      <p className="m-0 text-sm text-(--stipe-fg-muted)">
-        A Computer is a Linux machine for your Team. Run a dev server, share a
-        preview, or give an Agent somewhere to work.{" "}
-        {fromHourlyUsd === undefined
+      variant="list"
+      title="No Computers yet"
+      description={`A Linux machine for your Team. ${
+        fromHourlyUsd === undefined
           ? "Free while asleep."
-          : `From ${formatHourly(fromHourlyUsd)}; free while asleep.`}
-      </p>
-      <div className="flex items-center gap-md">
-        <Button size="sm" onClick={onCreate}>
-          <Plus aria-hidden="true" className="size-4" />
-          New Computer
-        </Button>
-        {guideHref ? (
-          <a
-            className="link text-sm"
-            href={guideHref}
-            target="_blank"
-            rel="noreferrer"
-          >
-            How Computers work
-          </a>
-        ) : null}
-      </div>
-    </section>
+          : `From ${formatHourly(fromHourlyUsd)}; free while asleep.`
+      }`}
+      actionList={[
+        { label: "New Computer", icon: <Plus />, onSelect: onCreate },
+        ...(guideHref
+          ? [
+              {
+                label: "How Computers work",
+                icon: <BookOpen />,
+                meta: "docs",
+                onSelect: () => {
+                  globalThis.open(guideHref, "_blank", "noopener");
+                },
+              },
+            ]
+          : []),
+      ]}
+    />
   );
 }

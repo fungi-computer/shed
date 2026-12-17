@@ -5,9 +5,9 @@ import type {
 import { Button } from "@fungi.computer/caps/components/button";
 import { IconButton } from "@fungi.computer/caps/components/icon-button";
 import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
-import { CopyField } from "@fungi.computer/caps/components/copy-field";
+import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { Select } from "@fungi.computer/caps/components/select";
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { ExternalLink, Plug, RefreshCw, SquareTerminal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ComputerPortsStatus } from "../shed-ports.js";
 
@@ -180,9 +180,9 @@ export function PreviewPane({
 const EXAMPLE_COMMAND = "python3 -m http.server 3000";
 
 /**
- * The empty Preview, left-aligned on the page's edge: what appears here, how
- * a server and its port relate, a command to try, and the next steps. Where
- * previews are not set up, `note` says so and Expose is not offered.
+ * The empty Preview as a pane list state: what is missing, how a server and
+ * its port relate with a command to try, and the next steps. Where previews
+ * are not set up, `note` says so and Expose is not offered.
  */
 function PreviewGuide({
   note,
@@ -194,29 +194,31 @@ function PreviewGuide({
   onExpose?: (() => void) | undefined;
 }) {
   return (
-    <div
-      className="flex max-w-xl flex-col items-start gap-sm px-xl py-md"
-      data-preview-quiet
+    <EmptyState
+      className="h-full"
       data-preview-guide
-    >
-      <h2 className="m-0 text-sm font-semibold">Your app appears here</h2>
-      <p className="m-0 text-sm text-(--stipe-fg-muted)" role="status">
-        {note ?? "Run a web server in the terminal, then expose its port."}
-      </p>
-      <CopyField value={EXAMPLE_COMMAND} className="w-full" />
-      <div className="flex items-center gap-sm">
-        {onUseTerminal ? (
-          <Button size="sm" variant="outline" onClick={onUseTerminal}>
-            Use terminal
-          </Button>
-        ) : null}
-        {note === undefined && onExpose ? (
-          <Button size="sm" variant="outline" onClick={onExpose}>
-            Expose a port
-          </Button>
-        ) : null}
-      </div>
-    </div>
+      data-preview-quiet
+      variant="list"
+      title="Nothing to preview yet"
+      description={
+        note ??
+        `Run a web server in the terminal, then expose its port. For example: ${EXAMPLE_COMMAND}`
+      }
+      actionList={[
+        ...(onUseTerminal
+          ? [
+              {
+                label: "Use terminal",
+                icon: <SquareTerminal />,
+                onSelect: onUseTerminal,
+              },
+            ]
+          : []),
+        ...(note === undefined && onExpose
+          ? [{ label: "Expose a port", icon: <Plug />, onSelect: onExpose }]
+          : []),
+      ]}
+    />
   );
 }
 

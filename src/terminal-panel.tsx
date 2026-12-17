@@ -1,3 +1,4 @@
+import { Play, RotateCw, Settings } from "lucide-react";
 import { KeycapButton } from "@fungi.computer/caps/components/keycap";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import {
@@ -954,10 +955,9 @@ export function TerminalPanel({
         </>
       ) : null}
       {failureShown && (
-        <div className="absolute inset-0 flex overflow-auto bg-base-200 p-4">
+        <div className="absolute inset-0 flex flex-col overflow-auto bg-base-200">
           <EmptyState
-            className="m-auto max-w-[28rem]"
-            variant="hint"
+            variant="list"
             title={failure.title}
             description={failure.description}
             visual={
@@ -965,64 +965,59 @@ export function TerminalPanel({
                 <Loader size="sm" tone="primary" label="Computer starting" />
               ) : undefined
             }
-            primaryAction={
-              failure.manualRetry && !failure.autoRetry
-                ? { label: "Retry", onSelect: retryNow }
-                : undefined
-            }
-            actions={
-              failure.progress ? undefined : (
-                <>
-                  {failure.action ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      loading={failure.action.pending}
-                      onClick={failure.action.run}
-                    >
-                      {failure.action.label}
-                    </Button>
-                  ) : null}
-                  {failure.autoRetry ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      loading={retrying}
-                      onClick={retryNow}
-                    >
-                      Retry
-                    </Button>
-                  ) : null}
-                  {openRuntimeSetup && failure.manualRetry ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      loading={setupWaiting}
-                      onClick={() => {
-                        setSetupWaiting(true);
-                        void openRuntimeSetup().then(
-                          (outcome) => {
-                            setSetupWaiting(false);
-                            if (outcome === "unavailable")
-                              toast.error(
-                                "Open System Settings → Computers from the desktop menu.",
+            actionList={
+              failure.progress
+                ? undefined
+                : [
+                    ...(failure.manualRetry || failure.autoRetry
+                      ? [
+                          {
+                            label: "Retry",
+                            icon: <RotateCw />,
+                            pending: failure.autoRetry ? retrying : undefined,
+                            onSelect: retryNow,
+                          },
+                        ]
+                      : []),
+                    ...(failure.action
+                      ? [
+                          {
+                            label: failure.action.label,
+                            icon: <Play />,
+                            pending: failure.action.pending,
+                            onSelect: failure.action.run,
+                          },
+                        ]
+                      : []),
+                    ...(openRuntimeSetup && failure.manualRetry
+                      ? [
+                          {
+                            label: "Open settings",
+                            icon: <Settings />,
+                            pending: setupWaiting,
+                            onSelect: () => {
+                              setSetupWaiting(true);
+                              void openRuntimeSetup().then(
+                                (outcome) => {
+                                  setSetupWaiting(false);
+                                  if (outcome === "unavailable")
+                                    toast.error(
+                                      "Open System Settings → Computers from the desktop menu.",
+                                    );
+                                },
+                                (cause: unknown) => {
+                                  setSetupWaiting(false);
+                                  reportCatchFailure(
+                                    "Could not open Computer settings",
+                                    cause,
+                                  );
+                                },
                               );
+                            },
                           },
-                          (cause: unknown) => {
-                            setSetupWaiting(false);
-                            reportCatchFailure(
-                              "Could not open Computer settings",
-                              cause,
-                            );
-                          },
-                        );
-                      }}
-                    >
-                      Open settings
-                    </Button>
-                  ) : null}
-                </>
-              )
+                        ]
+                      : []),
+                  ]
             }
           />
         </div>
