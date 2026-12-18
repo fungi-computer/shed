@@ -1,5 +1,6 @@
 import type {
   ComputerPorts,
+  ComputerPortsResult,
   ComputerProcess,
 } from "@fungi.computer/agar/computer";
 import { Button } from "@fungi.computer/caps/components/button";
@@ -7,7 +8,13 @@ import { IconButton } from "@fungi.computer/caps/components/icon-button";
 import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { Select } from "@fungi.computer/caps/components/select";
-import { ExternalLink, Plug, RefreshCw, SquareTerminal } from "lucide-react";
+import {
+  BookOpen,
+  ExternalLink,
+  Plug,
+  RefreshCw,
+  SquareTerminal,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ComputerPortsStatus } from "../shed-ports.js";
 
@@ -32,6 +39,7 @@ function portLabel(
 export function PreviewPane({
   ports,
   status,
+  setup,
   processes,
   port,
   onPortChange,
@@ -42,6 +50,7 @@ export function PreviewPane({
 }: {
   ports: readonly PreviewPort[] | null;
   status: ComputerPortsStatus;
+  setup?: Extract<ComputerPortsResult, { error: string }>["setup"];
   processes: readonly ComputerProcess[] | null;
   /** The chosen port; the first exposed port when none is chosen. */
   port: number | null;
@@ -72,12 +81,7 @@ export function PreviewPane({
       </PreviewQuiet>
     );
   if (status === "not-configured")
-    return (
-      <PreviewGuide
-        note="Previews aren't set up here. Commands still run in the terminal."
-        onUseTerminal={onUseTerminal}
-      />
-    );
+    return <PreviewNotConfigured setup={setup} />;
   if (ports === null && status === "loading")
     return (
       <PreviewQuiet>
@@ -181,15 +185,12 @@ const EXAMPLE_COMMAND = "python3 -m http.server 3000";
 
 /**
  * The empty Preview as a pane list state: what is missing, how a server and
- * its port relate with a command to try, and the next steps. Where previews
- * are not set up, `note` says so and Expose is not offered.
+ * its port relate with a command to try, and the next steps.
  */
 function PreviewGuide({
-  note,
   onUseTerminal,
   onExpose,
 }: {
-  note?: string;
   onUseTerminal?: (() => void) | undefined;
   onExpose?: (() => void) | undefined;
 }) {
@@ -200,10 +201,7 @@ function PreviewGuide({
       data-preview-quiet
       variant="list"
       title="Nothing to preview yet"
-      description={
-        note ??
-        `Run a web server in the terminal, then expose its port. For example: ${EXAMPLE_COMMAND}`
-      }
+      description={`Run a web server in the terminal, then expose its port. For example: ${EXAMPLE_COMMAND}`}
       actionList={[
         ...(onUseTerminal
           ? [
@@ -214,7 +212,7 @@ function PreviewGuide({
               },
             ]
           : []),
-        ...(note === undefined && onExpose
+        ...(onExpose
           ? [{ label: "Expose a port", icon: <Plug />, onSelect: onExpose }]
           : []),
       ]}
@@ -251,5 +249,91 @@ export function PreviewNote({
       </span>
       {action}
     </p>
+  );
+}
+
+const previewSetupMessages = {
+  owner_origin_missing: {
+    title: "Previews need your Oyster's web address",
+    detail: "Set OYSTER_ORIGIN to the https:// address you sign in on.",
+  },
+  owner_origin_invalid: {
+    title: "Your Oyster's web address isn't valid",
+    detail:
+      "OYSTER_ORIGIN must be just https:// and the domain, like https://oyster.example.com.",
+  },
+  preview_domain_missing: {
+    title: "Previews need a domain of their own",
+    detail: "Set OYSTER_PREVIEW_DOMAIN to a domain you own.",
+  },
+  preview_domain_invalid: {
+    title: "The preview domain isn't valid",
+    detail:
+      "OYSTER_PREVIEW_DOMAIN must be just the domain in lowercase, like example-previews.com.",
+  },
+  preview_origin_retired: {
+    title: "A preview setting has been replaced",
+    detail:
+      "Use OYSTER_PREVIEW_DOMAIN instead of OYSTER_PREVIEW_ORIGIN. The guide shows the DNS steps.",
+  },
+  same_site: {
+    title: "Previews need a different domain",
+    detail:
+      "OYSTER_PREVIEW_DOMAIN can't share a main domain with your sign-in address. Use a separate domain, not another subdomain.",
+  },
+  owner_site_invalid: {
+    title: "Previews need a real domain",
+    detail:
+      "OYSTER_ORIGIN must be on a domain you could register, not localhost or an IP address.",
+  },
+  preview_site_invalid: {
+    title: "Previews need a real domain",
+    detail:
+      "OYSTER_PREVIEW_DOMAIN must be a domain you could register, not localhost or an IP address.",
+  },
+} satisfies Record<
+  NonNullable<Extract<ComputerPortsResult, { error: string }>["setup"]>,
+  { title: string; detail: string }
+>;
+
+const previewSetupGuide =
+  "https://docs.fungi.computer/guides/run-your-own-oyster/#port-previews";
+
+/** The shared disabled-preview notice for Preview and Ports, on either host. */
+export function PreviewNotConfigured({
+  setup,
+}: {
+  setup?: Extract<ComputerPortsResult, { error: string }>["setup"];
+}) {
+  const message =
+    setup === undefined
+      ? { title: "Previews are off here", detail: "" }
+      : previewSetupMessages[setup];
+  return (
+    <div data-preview-setup className="h-full w-full">
+      <EmptyState
+        variant="list"
+        title={message.title}
+        description={message.detail}
+        {...(setup === undefined
+          ? {}
+          : {
+              actionList: [
+                {
+                  label: "Set up previews",
+                  icon: <BookOpen />,
+                  meta: "docs",
+                  onSelect: () => {
+                    window.open(
+                      previewSetupGuide,
+                      "_blank",
+                      "noopener,noreferrer",
+                    );
+                  },
+                },
+              ],
+            })}
+      />
+    </div>
   );
 }

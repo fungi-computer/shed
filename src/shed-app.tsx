@@ -226,6 +226,7 @@ function ShedWorkspace({
     query: portQuery,
     ports,
     status: portStatus,
+    setup: portSetup,
     actions: portActions,
     enabled: canListPorts,
     change: changePort,
@@ -341,6 +342,7 @@ function ShedWorkspace({
         ports: {
           items: ports,
           status: portStatus,
+          setup: portSetup,
           failure: portQuery.isError
             ? {
                 message: describeComputerRefusal(portQuery.error).message,
@@ -588,7 +590,12 @@ export function ShedWorkspaceView({
   const data = useShedData();
   const {
     computer,
-    ports: { items: ports, status: portStatus, failure: portFailure },
+    ports: {
+      items: ports,
+      status: portStatus,
+      failure: portFailure,
+      setup: portSetup,
+    },
     processes: { items: processes },
   } = data;
   // The terminal card already says the Computer's state; the Preview pane
@@ -897,6 +904,7 @@ export function ShedWorkspaceView({
                       failure={portFailure?.message ?? null}
                       ports={ports}
                       status={portStatus}
+                      setup={portSetup}
                       processes={processes}
                       port={previewPort}
                       onPortChange={setPreviewPort}

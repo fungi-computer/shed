@@ -1,5 +1,31 @@
 # @fungi.computer/shed
 
+## 0.17.1
+
+### Patch Changes
+
+- Changes since 0.17.0:
+
+  - fix(shed): import the preview setup docs icon
+  - fix(shed): give the preview setup action a docs icon
+  - fix(shed): explain disabled previews in plain words
+  - fix(oyster): explain each preview configuration refusal
+  - fix(shed): explain disabled oyster previews
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.3.29
+  - @fungi.computer/agar@0.45.2
+  - @fungi.computer/caps@0.23.1
+  - @fungi.computer/computer-contract@0.6.49
+  - @fungi.computer/gills@0.4.1
+  - @fungi.computer/sigils@0.3.4
+  - @fungi.computer/braid@0.7.10
+
 ## 0.17.0
 
 ### Minor Changes

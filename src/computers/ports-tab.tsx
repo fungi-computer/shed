@@ -20,7 +20,11 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import { reportCatchFailure } from "../failure.js";
 import type { ShedData } from "../shed-data.js";
-import { PreviewNote, type PreviewPort } from "./preview-pane.js";
+import {
+  PreviewNote,
+  PreviewNotConfigured,
+  type PreviewPort,
+} from "./preview-pane.js";
 
 const readPort = Schema.decodeUnknownOption(
   computerPortExposureSchema.fields.port,
@@ -35,7 +39,7 @@ const head =
  * keeps its place.
  */
 export function PortsTab({
-  ports: { items: ports, status, actions, refresh, expose, unexpose },
+  ports: { items: ports, status, setup, actions, refresh, expose, unexpose },
   processes,
   onPreview,
 }: {
@@ -85,13 +89,7 @@ export function PortsTab({
     });
   };
   if (status === "not-configured")
-    return (
-      <div className="grid place-items-center px-xl py-2xl text-center">
-        <PreviewNote title="Previews aren't set up here">
-          Commands still run in the terminal.
-        </PreviewNote>
-      </div>
-    );
+    return <PreviewNotConfigured setup={setup} />;
   if (ports === null && status === "loading")
     return (
       <LoadingState message="Loading exposed ports" size="sm" framed={false} />
