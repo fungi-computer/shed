@@ -203,6 +203,14 @@ export function createShedRuns(sql: ShedSql) {
   sql.exec(
     "DELETE FROM shed_native_process_claims WHERE requestKey IN (SELECT requestKey FROM shed_retired_claim_keys)",
   );
+  // SQLite appends rowid to each index, breaking claim ties and ordering
+  // retired keys across Computers for the same actor and method.
+  sql.exec(
+    "CREATE INDEX IF NOT EXISTS shed_claim_scope ON shed_native_process_claims (computerId, json_extract(requestKey,'$[0]'), json_extract(requestKey,'$[1]'), startedAt, processId)",
+  );
+  sql.exec(
+    "CREATE INDEX IF NOT EXISTS shed_retired_scope ON shed_retired_claim_keys (json_extract(requestKey,'$[0]'), json_extract(requestKey,'$[1]'))",
+  );
   const starting = new Map<string, number | null>();
   function retired(requestKey: string) {
     return (

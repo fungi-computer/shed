@@ -112,6 +112,10 @@ export function useShedPorts(app: QueryApp | null, visible: boolean) {
     query,
     enabled,
     status,
+    setup:
+      enabled && query.data && "error" in query.data
+        ? query.data.setup
+        : undefined,
     actions,
     ports:
       enabled && query.data && "ports" in query.data ? query.data.ports : null,
