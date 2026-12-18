@@ -5,6 +5,7 @@ import type {
   ComputerProcessLogs,
   ComputerRefusal,
   ComputerPorts,
+  ComputerPortsResult,
 } from "@fungi.computer/agar/computer";
 import type { ComputerStateKind } from "./failure.js";
 import { createContext, useContext } from "react";
@@ -42,6 +43,7 @@ export type ShedData = {
   ports: {
     items: ComputerPorts["ports"] | null;
     status: ComputerPortsStatus;
+    setup?: Extract<ComputerPortsResult, { error: string }>["setup"];
     /** Why the ports cannot be listed, in plain words, when listing failed. */
     failure?: { message: string; state: ComputerStateKind | null } | null;
     actions?: ReadonlyMap<number, PortAction>;

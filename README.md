@@ -190,6 +190,13 @@ stay owned by Shed. Replay callers should reset, resize, write their frame, then
 await `paint()`; a native write callback alone is not a canvas completion
 signal.
 
+When previews are off, Shed shows the Oyster owner a plain title, one sentence
+naming the setting to change, and a "Set up previews" action that opens
+[port preview setup](https://docs.fungi.computer/guides/run-your-own-oyster/#port-previews).
+Other callers see “Previews are off here”. Preview and Ports render the same
+Caps `list` EmptyState; neither infers ownership from the Computer or a browser
+URL.
+
 ## Computer session ownership
 
 `src/computers/session-machine.ts` owns terminal admission, status changes,
