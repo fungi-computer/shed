@@ -1,5 +1,14 @@
 # @fungi.computer/shed
 
+## 0.17.3
+
+### Patch Changes
+
+- @fungi.computer/agar@0.45.3
+  - @fungi.computer/braid@0.8.2
+  - @fungi.computer/agar-browser@0.3.30
+  - @fungi.computer/computer-contract@0.6.51
+
 ## 0.17.2
 
 ### Patch Changes
