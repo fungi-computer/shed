@@ -25,14 +25,8 @@ export class ComputerDeclined extends Error {
  */
 export function failureMessage(what: string, cause: unknown): string {
   if (cause instanceof ComputerDeclined) return `${what}: ${cause.message}`;
-  if (isUnexplainedHostFailure(cause))
-    return `${what}: ${unexplainedHostFailure}.`;
   return typedFailureMessage(what, cause);
 }
-
-/** What a final host failure with no stated cause says, in place of reload advice. */
-const unexplainedHostFailure =
-  "The host could not complete this request and gave no reason";
 
 /** The one notice every "the Computer is in some state" failure shares. */
 const COMPUTER_STATE_TOAST_ID = "shed-computer-state";
@@ -42,7 +36,6 @@ const hostFailureSchema = Schema.Struct({
   code: Schema.Literal("HOST_FAILURE"),
   retryable: Schema.Boolean,
   reason: Schema.optional(Schema.String),
-  detail: Schema.optional(Schema.String),
 });
 
 // The cause a Computer stated for refusing (did not start, starting, queued,
@@ -114,12 +107,7 @@ function computerState(cause: unknown): ComputerState | null {
       text: refused.value.detail,
       kind: refused.value.retryable ? "waiting" : "stated",
     };
-  const decoded = Schema.decodeUnknownOption(hostFailureSchema)(cause);
-  if (Option.isNone(decoded) || decoded.value.reason !== undefined) return null;
-  const { detail, retryable } = decoded.value;
-  if (detail !== undefined && detail.trim() !== "")
-    return { text: detail, kind: retryable ? "waiting" : "stated" };
-  return retryable
+  return isComputerUnreachable(cause)
     ? {
         text: `${computerUnreachableMessage} Shed keeps trying.`,
         kind: "unreachable",
@@ -132,17 +120,6 @@ export function isComputerDenied(cause: unknown): boolean {
   return Option.isSome(Schema.decodeUnknownOption(accessFailureSchema)(cause));
 }
 
-/** A final host failure that states no cause: never worded as reload advice. */
-function isUnexplainedHostFailure(cause: unknown): boolean {
-  const decoded = Schema.decodeUnknownOption(hostFailureSchema)(cause);
-  return (
-    Option.isSome(decoded) &&
-    !decoded.value.retryable &&
-    decoded.value.reason === undefined &&
-    decoded.value.detail === undefined
-  );
-}
-
 /**
  * True when the host (or the Computer behind it) did not answer and said no
  * more: a retryable host failure with no stated cause. Trying again later is
@@ -153,8 +130,7 @@ export function isComputerUnreachable(cause: unknown): boolean {
   return (
     Option.isSome(decoded) &&
     decoded.value.retryable &&
-    decoded.value.reason === undefined &&
-    decoded.value.detail === undefined
+    decoded.value.reason === undefined
   );
 }
 

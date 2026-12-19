@@ -1,5 +1,19 @@
 # @fungi.computer/shed
 
+## 0.17.8
+
+### Patch Changes
+
+- Changes since 0.17.7:
+
+  - fix(hub): state a hub app surface failure's reason and ref, never host
+    silence
+
+- Updated dependencies
+  - @fungi.computer/agar@0.45.8
+  - @fungi.computer/agar-browser@0.3.35
+  - @fungi.computer/braid@0.8.7
+
 ## 0.17.7
 
 ### Patch Changes
