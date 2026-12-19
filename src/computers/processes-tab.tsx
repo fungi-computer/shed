@@ -1,3 +1,5 @@
+import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
+import { Sigil } from "@fungi.computer/sigils";
 import {
   computerPortExposureSchema,
   type ComputerProcess,
@@ -219,9 +221,18 @@ export function ProcessesTab({
       );
     if (processes === null || processes.length === 0)
       return (
-        <p className="m-0 px-sm py-lg text-sm text-(--stipe-fg-muted)">
-          Nothing has run yet. Start a command above; its output stays here.
-        </p>
+        <div className="flex-1">
+          <EmptyState
+            variant="list"
+            visual={<Sigil name="computer" size={20} />}
+            title="Nothing has run yet"
+            description={
+              canStart
+                ? "Start a command above to see its output here."
+                : "Commands and their output will appear here."
+            }
+          />
+        </div>
       );
     return (
       <ul
@@ -370,7 +381,14 @@ export function ProcessesTab({
     : null;
   return (
     <div className="@container h-full min-h-0 px-xl pb-lg">
-      <div className="grid h-full min-h-0 gap-xl @3xl:grid-cols-[minmax(0,45fr)_minmax(0,55fr)]">
+      <div
+        className={cn(
+          "grid h-full min-h-0 gap-xl",
+          selected &&
+            output &&
+            "@3xl:grid-cols-[minmax(0,45fr)_minmax(0,55fr)]",
+        )}
+      >
         <div className="flex min-h-0 flex-col gap-md overflow-auto">
           {unavailableReason ? (
             <p role="status" className="m-0 text-sm">

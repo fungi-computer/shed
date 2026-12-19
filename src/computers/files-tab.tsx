@@ -1,3 +1,5 @@
+import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
+import { Sigil } from "@fungi.computer/sigils";
 import { highlightToHtml } from "@fungi.computer/caps/lib/tanstack-highlight";
 import type { AppRoot } from "@fungi.computer/agar";
 import {
@@ -68,6 +70,10 @@ export function FilesTab({
   computerId: string;
 }) {
   const client = useQueryClient();
+  const root = useFolder(app, computerId, workspaceRoot);
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: fileKeys.all(computerId) });
+  };
   const [open, setOpen] = useState<ReadonlySet<string>>(
     () => new Set([workspaceRoot]),
   );
@@ -83,6 +89,31 @@ export function FilesTab({
       return next;
     });
   };
+  if (root.listing.isSuccess && root.listing.data.entries.length === 0)
+    return (
+      <div className="h-full overflow-auto">
+        <EmptyState
+          variant="list"
+          visual={<Sigil name="computer" size={20} />}
+          title="No files yet"
+          description="Files saved in /workspace will appear here."
+          actionList={[
+            ...(onOpenInTerminal
+              ? [
+                  {
+                    label: "Open terminal",
+                    icon: <Terminal />,
+                    onSelect: () => {
+                      onOpenInTerminal(workspaceRoot);
+                    },
+                  },
+                ]
+              : []),
+            { label: "Refresh files", icon: <RefreshCw />, onSelect: refresh },
+          ]}
+        />
+      </div>
+    );
   return (
     <div className="@container h-full min-h-0 px-xl pb-lg">
       <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)] gap-xl @3xl:grid-cols-[280px_minmax(0,1fr)]">
@@ -95,14 +126,11 @@ export function FilesTab({
               aria-label="Refresh files"
               title="Refresh files"
               icon={<RefreshCw />}
-              onClick={() => {
-                void client.invalidateQueries({
-                  queryKey: fileKeys.all(computerId),
-                });
-              }}
+              onClick={refresh}
             />
           </div>
-          <FolderListing
+          <FolderRows
+            folder={root}
             app={app}
             computerId={computerId}
             path={workspaceRoot}
@@ -135,16 +163,7 @@ export function FilesTab({
   );
 }
 
-function FolderListing({
-  app,
-  computerId,
-  path,
-  depth,
-  open,
-  selected,
-  onToggle,
-  onSelect,
-}: {
+type FolderProps = {
   app: Pick<AppRoot, "capabilities">;
   computerId: string;
   path: string;
@@ -153,7 +172,9 @@ function FolderListing({
   selected: string | null;
   onToggle: (path: string) => void;
   onSelect: (path: string, entry: Entry) => void;
-}) {
+};
+
+function useFolder(app: FolderProps["app"], computerId: string, path: string) {
   const [limit, setLimit] = useState(PAGE);
   const listing = useQuery({
     queryKey: fileKeys.folder(computerId, path, limit),
@@ -164,6 +185,24 @@ function FolderListing({
     if (listing.isError)
       reportCatchFailure("Could not list this folder", listing.error);
   }, [listing.isError, listing.error]);
+  return { listing, setLimit };
+}
+function FolderListing(props: FolderProps) {
+  const folder = useFolder(props.app, props.computerId, props.path);
+  return <FolderRows {...props} folder={folder} />;
+}
+
+function FolderRows({
+  app,
+  computerId,
+  path,
+  depth,
+  open,
+  selected,
+  onToggle,
+  onSelect,
+  folder: { listing, setLimit },
+}: FolderProps & { folder: ReturnType<typeof useFolder> }) {
   if (listing.isPending)
     return (
       <p
