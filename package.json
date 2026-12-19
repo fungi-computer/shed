@@ -30,7 +30,7 @@
     "shell-quote": "1.10.0"
   },
   "devDependencies": {
-    "@fungi.computer/oyster": "0.87.13",
+    "@fungi.computer/oyster": "0.87.14",
     "@ladle/react": "5.1.1",
     "@tailwindcss/vite": "4.2.1",
     "@types/react": "18.3.3",
