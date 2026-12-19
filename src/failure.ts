@@ -45,6 +45,15 @@ const hostFailureSchema = Schema.Struct({
   detail: Schema.optional(Schema.String),
 });
 
+// The cause a Computer stated for refusing (did not start, starting, queued,
+// full): its own sentence is what the person reads.
+const computerRefusedSchema = Schema.Struct({
+  name: Schema.Literal("AppError"),
+  reason: Schema.Literal("computer_refused"),
+  retryable: Schema.Boolean,
+  detail: Schema.String,
+});
+
 const accessFailureSchema = Schema.Struct({
   name: Schema.Literal("AppError"),
   code: Schema.Literals(["CAPABILITY_DENIED", "CAPABILITY_REVOKED"]),
@@ -88,8 +97,9 @@ const computerAccessMessage = "This App needs permission to use this Computer.";
 
 /**
  * The Computer's state as a failure states it: a retryable host failure with
- * no stated cause is a Computer that did not answer; one that states its own
- * sentence (starting, queued, did not start, full) says that; a denied or
+ * no stated cause is a Computer that did not answer; a Computer refusal that
+ * states its own sentence (starting, queued, did not start, full) says that;
+ * a denied or
  * revoked capability is a missing permission. A failure with a closed `reason`
  * is an App failure and is worded by that reason instead.
  */
@@ -98,6 +108,12 @@ function computerState(cause: unknown): ComputerState | null {
     return { text: computerAccessMessage, kind: "denied" };
   if (isComputerAccessPending(cause))
     return { text: accessPendingMessage, kind: "waiting" };
+  const refused = Schema.decodeUnknownOption(computerRefusedSchema)(cause);
+  if (Option.isSome(refused) && refused.value.detail.trim() !== "")
+    return {
+      text: refused.value.detail,
+      kind: refused.value.retryable ? "waiting" : "stated",
+    };
   const decoded = Schema.decodeUnknownOption(hostFailureSchema)(cause);
   if (Option.isNone(decoded) || decoded.value.reason !== undefined) return null;
   const { detail, retryable } = decoded.value;
