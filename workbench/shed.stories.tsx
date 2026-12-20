@@ -1,3 +1,4 @@
+import { createChromeHost } from "./chrome-host.js";
 import type { StoryDefault } from "@ladle/react";
 import type {
   ComputerInstrumentSnapshot,
@@ -7,7 +8,7 @@ import type {
 import { createQueryClient } from "@fungi.computer/agar/query";
 import { Toaster } from "@fungi.computer/caps/components/toaster";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ShellPanel } from "../src/light-shell/shell-panel.js";
 import { NoTeamComputersState, ShedWorkspaceView } from "../src/shed-app.js";
 import { ShedDataContext } from "../src/shed-data.js";
@@ -162,6 +163,7 @@ export function Workbench({
   /** A member the host lets create Computers: the header offers New Computer. */
   canCreate?: boolean;
 }) {
+  const [host] = useState(createChromeHost);
   const [now] = useState(() => Date.now());
   const [client] = useState(createQueryClient);
   const [ports, setPorts] = useState(() =>
@@ -209,149 +211,159 @@ export function Workbench({
       files: true,
     }),
   );
+  const app = useMemo(
+    () => ({
+      ...fixture.app,
+      window: { ...fixture.app.window, navigation: host.navigation },
+      ui: { ...fixture.app.ui, ...host.status },
+    }),
+    [fixture, host],
+  );
   const selectedProcess =
     processes.find((process) => process.id === selectedOutput) ?? null;
   return (
-    <QueryClientProvider client={client}>
-      <div className="h-dvh">
-        <Toaster position="bottom-right" />
-        <ShedDataContext.Provider
-          value={{
-            computer: bare
-              ? {
-                  snapshot: null,
-                  start: null,
-                  setInternet: null,
-                  create: canCreate ? createOffer : null,
-                }
-              : runtime === null
-                ? undefined
-                : {
+    <host.Frame>
+      <QueryClientProvider client={client}>
+        <div className="h-full">
+          <Toaster position="bottom-right" />
+          <ShedDataContext.Provider
+            value={{
+              computer: bare
+                ? {
+                    snapshot: null,
+                    start: null,
+                    setInternet: null,
                     create: canCreate ? createOffer : null,
-                    snapshot: { ...snapshot(runtime), name },
-                    start: { run: () => undefined, pending: false },
-                    stop: { run: () => undefined, pending: false },
-                    usageAvailable: true,
-                    usage: {
-                      kind: "recorded",
-                      today: {
-                        since: now - 24 * 3600000,
-                        until: now,
-                        awakeMs: 8040000,
-                        amountCoefficient: 34725,
-                        recordedThrough: now - 60000,
+                  }
+                : runtime === null
+                  ? undefined
+                  : {
+                      create: canCreate ? createOffer : null,
+                      snapshot: { ...snapshot(runtime), name },
+                      start: { run: () => undefined, pending: false },
+                      stop: { run: () => undefined, pending: false },
+                      usageAvailable: true,
+                      usage: {
+                        kind: "recorded",
+                        today: {
+                          since: now - 24 * 3600000,
+                          until: now,
+                          awakeMs: 8040000,
+                          amountCoefficient: 34725,
+                          recordedThrough: now - 60000,
+                        },
+                        month: {
+                          since: now - 4 * 24 * 3600000,
+                          until: now,
+                          awakeMs: 86400000,
+                          amountCoefficient: 372600,
+                          recordedThrough: now - 60000,
+                        },
                       },
-                      month: {
-                        since: now - 4 * 24 * 3600000,
-                        until: now,
-                        awakeMs: 86400000,
-                        amountCoefficient: 372600,
-                        recordedThrough: now - 60000,
-                      },
+                      setInternet: () => undefined,
                     },
-                    setInternet: () => undefined,
-                  },
-            ports: {
-              status: bare
-                ? "not-configured"
-                : selected
-                  ? "loaded"
-                  : "unavailable",
-              items: ports,
-              expose: (port) => {
-                setPorts((current) => [
-                  ...current,
-                  {
-                    port,
-                    previewUrl,
-                    openMode: "inline" as const,
-                  },
-                ]);
-                return true as const;
+              ports: {
+                status: bare
+                  ? "not-configured"
+                  : selected
+                    ? "loaded"
+                    : "unavailable",
+                items: ports,
+                expose: (port) => {
+                  setPorts((current) => [
+                    ...current,
+                    {
+                      port,
+                      previewUrl,
+                      openMode: "inline" as const,
+                    },
+                  ]);
+                  return true as const;
+                },
+                unexpose: (port) => {
+                  setPorts((current) =>
+                    current.filter((item) => item.port !== port),
+                  );
+                  return true as const;
+                },
               },
-              unexpose: (port) => {
-                setPorts((current) =>
-                  current.filter((item) => item.port !== port),
-                );
-                return true as const;
-              },
-            },
-            processes: {
-              items: processes,
-              loading: false,
-              error: null,
-              start: ({ command, cwd }) => {
-                const id = `proc-${String(processes.length + 1)}`;
-                setProcesses((current) => [
-                  {
-                    port: null,
-                    id,
-                    command,
-                    cwd: cwd ?? "/workspace",
-                    startedAt: Date.now(),
-                    state: "running",
-                    exitCode: null,
-                    sync: "synced",
-                    endedAt: null,
-                    endedReason: null,
-                  },
-                  ...current,
-                ]);
-                setSelectedOutput(id);
-                return true as const;
-              },
-              stop: (id) => {
-                setProcesses((current) =>
-                  current.map((process) =>
-                    process.id === id
-                      ? {
-                          ...process,
-                          state: "exited" as const,
-                          exitCode: 143,
-                          endedAt: Date.now(),
-                        }
-                      : process,
-                  ),
-                );
-              },
-              output: {
-                query: (id) => ({
-                  queryKey: ["fixture-output", id],
-                  queryFn: () => {
-                    const process = processes.find(
-                      (process) => process.id === id,
-                    );
-                    if (!process) throw new Error("Unknown fixture command");
-                    return Promise.resolve({
-                      process,
-                      lines: output.get(id) ?? [],
-                      truncated: false,
-                    });
-                  },
-                }),
-                processId: selectedOutput,
-                data: selectedProcess
-                  ? {
-                      process: selectedProcess,
-                      lines: output.get(selectedProcess.id) ?? [],
-                      truncated: false,
-                    }
-                  : null,
+              processes: {
+                items: processes,
                 loading: false,
-                failed: false,
-                retry: () => undefined,
-                select: setSelectedOutput,
+                error: null,
+                start: ({ command, cwd }) => {
+                  const id = `proc-${String(processes.length + 1)}`;
+                  setProcesses((current) => [
+                    {
+                      port: null,
+                      id,
+                      command,
+                      cwd: cwd ?? "/workspace",
+                      startedAt: Date.now(),
+                      state: "running",
+                      exitCode: null,
+                      sync: "synced",
+                      endedAt: null,
+                      endedReason: null,
+                    },
+                    ...current,
+                  ]);
+                  setSelectedOutput(id);
+                  return true as const;
+                },
+                stop: (id) => {
+                  setProcesses((current) =>
+                    current.map((process) =>
+                      process.id === id
+                        ? {
+                            ...process,
+                            state: "exited" as const,
+                            exitCode: 143,
+                            endedAt: Date.now(),
+                          }
+                        : process,
+                    ),
+                  );
+                },
+                output: {
+                  query: (id) => ({
+                    queryKey: ["fixture-output", id],
+                    queryFn: () => {
+                      const process = processes.find(
+                        (process) => process.id === id,
+                      );
+                      if (!process) throw new Error("Unknown fixture command");
+                      return Promise.resolve({
+                        process,
+                        lines: output.get(id) ?? [],
+                        truncated: false,
+                      });
+                    },
+                  }),
+                  processId: selectedOutput,
+                  data: selectedProcess
+                    ? {
+                        process: selectedProcess,
+                        lines: output.get(selectedProcess.id) ?? [],
+                        truncated: false,
+                      }
+                    : null,
+                  loading: false,
+                  failed: false,
+                  retry: () => undefined,
+                  select: setSelectedOutput,
+                },
               },
-            },
-          }}
-        >
-          <ShedWorkspaceView
-            app={fixture.app}
-            computerId={selected ? "Workbench" : null}
-          />
-        </ShedDataContext.Provider>
-      </div>
-    </QueryClientProvider>
+            }}
+          >
+            <ShedWorkspaceView
+              app={app}
+              computerId={selected ? "Workbench" : null}
+            />
+          </ShedDataContext.Provider>
+        </div>
+      </QueryClientProvider>
+    </host.Frame>
   );
 }
 
@@ -413,3 +425,6 @@ export const Light = () => {
     </div>
   );
 };
+
+/** The actual Shed page inside its host's shared window chrome. */
+export const Chrome = () => <Workbench />;

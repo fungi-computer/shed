@@ -22,17 +22,14 @@ import { useState } from "react";
 import { reportCatchFailure } from "../failure.js";
 
 /**
- * Everything about a Computer that is not its one header button. Each item
+ * Actions for a Computer in an inventory row. Each item
  * appears only when its host can do it, so the menu never offers an action
  * that would refuse.
  */
 export type ComputerMenuActions = Readonly<{
   /** Size, capacity and where it runs, shown by Details. */
   details?: readonly string[] | undefined;
-  onFiles?: (() => void) | undefined;
-  onUsage?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
-  onNewComputer?: (() => void) | undefined;
   onStop?: (() => void) | undefined;
   keepAwake?:
     Readonly<{ on: boolean; onChange: (on: boolean) => void }> | undefined;
@@ -55,17 +52,7 @@ export function ComputerMenu({
   const [showingDetails, setShowingDetails] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const {
-    details,
-    onOpen,
-    onFiles,
-    onUsage,
-    onNewComputer,
-    onStop,
-    keepAwake,
-    internet,
-    onDelete,
-  } = actions;
+  const { details, onOpen, onStop, keepAwake, internet, onDelete } = actions;
   const switches = keepAwake !== undefined || internet !== undefined;
   return (
     <>
@@ -89,19 +76,8 @@ export function ComputerMenu({
               Details
             </DropdownMenuItem>
           ) : null}
-          {onFiles ? (
-            <DropdownMenuItem onSelect={onFiles}>Files</DropdownMenuItem>
-          ) : null}
-          {onUsage ? (
-            <DropdownMenuItem onSelect={onUsage}>Usage</DropdownMenuItem>
-          ) : null}
           {onOpen ? (
             <DropdownMenuItem onSelect={onOpen}>Open</DropdownMenuItem>
-          ) : null}
-          {onNewComputer ? (
-            <DropdownMenuItem onSelect={onNewComputer}>
-              New Computer
-            </DropdownMenuItem>
           ) : null}
           <DropdownMenuItem
             onSelect={() => {
@@ -155,22 +131,12 @@ export function ComputerMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       {details ? (
-        <Dialog open={showingDetails} onOpenChange={setShowingDetails}>
-          <DialogContent className="grid max-w-sm gap-md">
-            <DialogTitle>{name}</DialogTitle>
-            <DialogDescription className="sr-only">
-              Size, capacity and where it runs.
-            </DialogDescription>
-            <ul
-              className="m-0 grid list-none gap-xs p-0 text-sm"
-              data-computer-facts
-            >
-              {details.map((fact) => (
-                <li key={fact}>{fact}</li>
-              ))}
-            </ul>
-          </DialogContent>
-        </Dialog>
+        <ComputerDetails
+          name={name}
+          facts={details}
+          open={showingDetails}
+          onOpenChange={setShowingDetails}
+        />
       ) : null}
       {onDelete ? (
         <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
@@ -213,5 +179,37 @@ export function ComputerMenu({
         </Dialog>
       ) : null}
     </>
+  );
+}
+
+/** The same Computer facts dialog, opened from a collection row or host chrome. */
+export function ComputerDetails({
+  name,
+  facts,
+  open,
+  onOpenChange,
+}: {
+  name: string;
+  facts: readonly string[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="grid max-w-sm gap-md">
+        <DialogTitle>{name}</DialogTitle>
+        <DialogDescription className="sr-only">
+          Size, capacity and where it runs.
+        </DialogDescription>
+        <ul
+          className="m-0 grid list-none gap-xs p-0 text-sm"
+          data-computer-facts
+        >
+          {facts.map((fact) => (
+            <li key={fact}>{fact}</li>
+          ))}
+        </ul>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -25,7 +25,6 @@ import {
 } from "@fungi.computer/agar/computer";
 import { Option, Schema } from "effect";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
-import { Button } from "@fungi.computer/caps/components/button";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useCallback,
@@ -51,7 +50,10 @@ import type {
 } from "./computers/session-machine.js";
 import { ShellPanel } from "./light-shell/shell-panel.js";
 import { CommandRunner } from "./computers/command-runner.js";
-import { ComputerPage } from "./computers/computer-page.js";
+import {
+  ComputerPage,
+  type ComputerPageCommand,
+} from "./computers/computer-page.js";
 import { UsageTab } from "./computers/usage-tab.js";
 import { FilesTab } from "./computers/files-tab.js";
 import { PortsTab } from "./computers/ports-tab.js";
@@ -74,7 +76,7 @@ const readProcessId = Schema.decodeUnknownOption(
 
 export type ShedAppConnection = Pick<
   AppRoot,
-  "capabilities" | "commands" | "context" | "ui"
+  "capabilities" | "commands" | "context" | "ui" | "window"
 > &
   Partial<Pick<AppRoot, "lifecycle">>;
 
@@ -761,27 +763,25 @@ export function ShedWorkspaceView({
   const runtime = snapshot?.runtime ?? null;
   const start = computer?.start ?? null;
   const stop = computer?.stop ?? null;
-  const action =
-    execOnly && app ? (
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => {
-          void app.ui.openSetup("computer").then(
-            (result) => {
-              if (result === "unavailable")
-                toast.info("Computer setup isn't available on this host.");
-            },
-            (cause: unknown) => {
-              reportCatchFailure("Could not open Computer setup", cause);
-            },
-          );
-        }}
-      >
-        Add a hosted Computer
-      </Button>
-    ) : null;
-  // The power switch is the one way to wake or stop: on while running,
+  const action: ComputerPageCommand | undefined =
+    execOnly && app
+      ? {
+          id: "add-hosted-computer",
+          label: "Add a hosted Computer",
+          run: () => {
+            void app.ui.openSetup("computer").then(
+              (result) => {
+                if (result === "unavailable")
+                  toast.info("Computer setup isn't available on this host.");
+              },
+              (cause: unknown) => {
+                reportCatchFailure("Could not open Computer setup", cause);
+              },
+            );
+          },
+        }
+      : undefined;
+  // The host power command wakes or stops: on while running,
   // off while asleep. Starting and queued Computers show it on and busy.
   const hostedRunning = snapshot?.backends.some(
     (backend) => backend.kind !== "local",
@@ -826,19 +826,15 @@ export function ShedWorkspaceView({
     computer?.usageAvailable !== true &&
     !app.capabilities.has(computerInstrumentRead);
   const newComputer = computer?.create ?? null;
-  const headerAction = detailsMissing ? (
-    <Button
-      size="sm"
-      variant="outline"
-      onClick={() => {
-        void requestComputerAccess(app);
-      }}
-    >
-      Allow details
-    </Button>
-  ) : (
-    action
-  );
+  const headerAction: ComputerPageCommand | undefined = detailsMissing
+    ? {
+        id: "allow-details",
+        label: "Allow details",
+        run: () => {
+          void requestComputerAccess(app);
+        },
+      }
+    : action;
   const setInternet = computer?.setInternet ?? null;
   const name = snapshot?.name ?? terminal?.name ?? "This Computer";
   const todayCost =
@@ -860,6 +856,8 @@ export function ShedWorkspaceView({
   return (
     <>
       <ComputerPage
+        app={app}
+        uptime={uptime}
         computerId={computerId}
         name={name}
         runtime={runtime}
@@ -884,12 +882,11 @@ export function ShedWorkspaceView({
               }
             : undefined
         }
-        menu={{
-          internet:
-            snapshot?.internet && setInternet
-              ? { on: snapshot.internet.enabled, onChange: setInternet }
-              : undefined,
-        }}
+        internet={
+          snapshot?.internet && setInternet
+            ? { on: snapshot.internet.enabled, onChange: setInternet }
+            : undefined
+        }
         tab={tab}
         onTabChange={setTab}
         tabs={[

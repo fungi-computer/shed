@@ -14,7 +14,7 @@ const tones = {
 } satisfies Record<ComputerRuntimeState["state"], StatusTone>;
 
 /** The status dot's tone for a runtime state. */
-export function computerStateTone(runtime: ComputerRuntimeState): StatusTone {
+export function computerStateTone(runtime: ComputerRuntimeState) {
   return tones[runtime.state];
 }
 
