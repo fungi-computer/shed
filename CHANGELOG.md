@@ -1,5 +1,15 @@
 # @fungi.computer/shed
 
+## 0.17.17
+
+### Patch Changes
+
+- Changes since 0.17.16:
+
+  - fix(apps): refresh files on completion and keep narrow inbox titles visible
+  - fix(shed): stabilize collapsed terminal canvases
+  - fix(apps): stabilize Shed terminals and Grove inbox rows
+
 ## 0.17.16
 
 ### Patch Changes

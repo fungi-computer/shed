@@ -315,6 +315,20 @@ export function Workbench({
                 );
               },
               output: {
+                query: (id) => ({
+                  queryKey: ["fixture-output", id],
+                  queryFn: () => {
+                    const process = processes.find(
+                      (process) => process.id === id,
+                    );
+                    if (!process) throw new Error("Unknown fixture command");
+                    return Promise.resolve({
+                      process,
+                      lines: output.get(id) ?? [],
+                      truncated: false,
+                    });
+                  },
+                }),
                 processId: selectedOutput,
                 data: selectedProcess
                   ? {

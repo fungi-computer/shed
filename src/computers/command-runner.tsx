@@ -1,3 +1,4 @@
+import type { AppError } from "@fungi.computer/agar";
 import type { ComputerProcess } from "@fungi.computer/agar/computer";
 import { Button } from "@fungi.computer/caps/components/button";
 import { Status } from "@fungi.computer/caps/components/status";
@@ -11,6 +12,10 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useReportFailureOnce } from "../use-failure-once.js";
+import type { ComputerProcessLogs } from "@fungi.computer/agar/computer";
+import type { UseQueryOptions } from "@tanstack/react-query";
 import type { ShedData } from "../shed-data.js";
 import { formatDuration } from "./computer-model.js";
 import { processOutcome } from "./processes-tab.js";
@@ -37,6 +42,38 @@ function useNow(ticking: boolean): number {
     };
   }, [ticking]);
   return now;
+}
+
+/** Each expanded command observes its own retained output, including while it runs. */
+function CommandOutput({
+  options,
+  process,
+}: {
+  options: UseQueryOptions<ComputerProcessLogs, AppError>;
+  process: ComputerProcess;
+}) {
+  const query = useQuery(options);
+  useReportFailureOnce(
+    "process-output",
+    "Could not read command output",
+    query,
+    process.id,
+  );
+  return (
+    <OutputLines
+      text={
+        query.data?.lines.length
+          ? query.data.lines.join("\n")
+          : query.isPending
+            ? "Reading output…"
+            : process.state === "running"
+              ? "No output yet."
+              : process.state === "uncertain"
+                ? "No output reported."
+                : "No output."
+      }
+    />
+  );
 }
 
 /** Command output that follows its tail, as a terminal would. */
@@ -136,7 +173,21 @@ export function CommandRunner({
       }
     });
   };
-  const shown = output?.processId ?? null;
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const latest = output?.processId;
+  useEffect(() => {
+    if (latest) setOpened((ids) => new Set([...ids, latest]));
+  }, [latest]);
+  useEffect(() => {
+    // The Computer bounds retained history. Keep a just-started command while
+    // its first inventory snapshot catches up, and forget expired row IDs.
+    const retained = new Set(processes?.map((process) => process.id));
+    if (latest) retained.add(latest);
+    setOpened((ids) => {
+      const remaining = [...ids].filter((id) => retained.has(id));
+      return remaining.length === ids.size ? ids : new Set(remaining);
+    });
+  }, [processes, latest]);
   const now = useNow(
     processes?.some((process) => process.state === "running") === true,
   );
@@ -298,19 +349,22 @@ export function CommandRunner({
                       <button
                         type="button"
                         className={rowAction}
-                        aria-label={`${shown === process.id ? "Hide" : "Show"} output of ${process.command}`}
+                        aria-label={`${opened.has(process.id) ? "Hide" : "Show"} output of ${process.command}`}
                         onClick={() => {
-                          output.select(
-                            shown === process.id ? null : process.id,
-                          );
+                          setOpened((ids) => {
+                            const next = new Set(ids);
+                            if (next.has(process.id)) next.delete(process.id);
+                            else next.add(process.id);
+                            return next;
+                          });
                         }}
                       >
-                        {shown === process.id ? "Hide output" : "Show output"}
+                        {opened.has(process.id) ? "Hide output" : "Show output"}
                       </button>
                     ) : null}
                   </span>
                 </div>
-                {shown === process.id && output ? (
+                {opened.has(process.id) && output ? (
                   <section
                     aria-label="Process output"
                     className="mb-xs grid gap-xs rounded-box bg-base-300 p-md font-mono text-xs shed-log-well"
@@ -318,18 +372,9 @@ export function CommandRunner({
                     <span className="whitespace-pre-wrap [overflow-wrap:anywhere] text-(--stipe-fg-muted)">
                       $ {process.command}
                     </span>
-                    <OutputLines
-                      text={
-                        output.data?.lines.length
-                          ? output.data.lines.join("\n")
-                          : output.loading
-                            ? "Reading output…"
-                            : live
-                              ? "No output yet."
-                              : process.state === "uncertain"
-                                ? "No output reported."
-                                : "No output."
-                      }
+                    <CommandOutput
+                      process={process}
+                      options={output.query(process.id)}
                     />
                     {process.state === "running" ? null : (
                       <span className="text-(--stipe-fg-muted)">

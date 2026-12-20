@@ -1,3 +1,4 @@
+import { fileKeys } from "./file-queries.js";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { Sigil } from "@fungi.computer/sigils";
 import { highlightToHtml } from "@fungi.computer/caps/lib/tanstack-highlight";
@@ -35,15 +36,6 @@ const READ_LIMIT_BYTES = 128 * 1024;
 
 type Entry = ComputerListing["entries"][number];
 
-/** One Computer's file reads share a prefix, so Refresh drops them together. */
-const fileKeys = {
-  all: (computerId: string) => ["shed-files", computerId] as const,
-  folder: (computerId: string, path: string, limit: number) =>
-    [...fileKeys.all(computerId), "folder", path, limit] as const,
-  file: (computerId: string, path: string, modifiedAt: number) =>
-    [...fileKeys.all(computerId), "file", path, modifiedAt] as const,
-};
-
 function join(directory: string, name: string) {
   return directory.endsWith("/")
     ? `${directory}${name}`
@@ -64,13 +56,15 @@ export function FilesTab({
   app,
   computerId,
   onOpenInTerminal,
+  active = true,
 }: {
+  active?: boolean;
   onOpenInTerminal?: (directory: string) => void;
   app: Pick<AppRoot, "capabilities">;
   computerId: string;
 }) {
   const client = useQueryClient();
-  const root = useFolder(app, computerId, workspaceRoot);
+  const root = useFolder(app, computerId, workspaceRoot, active);
   const refresh = () => {
     void client.invalidateQueries({ queryKey: fileKeys.all(computerId) });
   };
@@ -130,6 +124,7 @@ export function FilesTab({
             />
           </div>
           <FolderRows
+            active={active}
             folder={root}
             app={app}
             computerId={computerId}
@@ -164,6 +159,7 @@ export function FilesTab({
 }
 
 type FolderProps = {
+  active: boolean;
   app: Pick<AppRoot, "capabilities">;
   computerId: string;
   path: string;
@@ -174,10 +170,16 @@ type FolderProps = {
   onSelect: (path: string, entry: Entry) => void;
 };
 
-function useFolder(app: FolderProps["app"], computerId: string, path: string) {
+function useFolder(
+  app: FolderProps["app"],
+  computerId: string,
+  path: string,
+  active: boolean,
+) {
   const [limit, setLimit] = useState(PAGE);
   const listing = useQuery({
     queryKey: fileKeys.folder(computerId, path, limit),
+    refetchInterval: active ? 2_000 : false,
     queryFn: () =>
       listComputerFiles(app.capabilities, { path, limit, offset: 0 }),
   });
@@ -188,11 +190,17 @@ function useFolder(app: FolderProps["app"], computerId: string, path: string) {
   return { listing, setLimit };
 }
 function FolderListing(props: FolderProps) {
-  const folder = useFolder(props.app, props.computerId, props.path);
+  const folder = useFolder(
+    props.app,
+    props.computerId,
+    props.path,
+    props.active,
+  );
   return <FolderRows {...props} folder={folder} />;
 }
 
 function FolderRows({
+  active,
   app,
   computerId,
   path,
@@ -281,6 +289,7 @@ function FolderRows({
             </button>
             {expanded ? (
               <FolderListing
+                active={active}
                 app={app}
                 computerId={computerId}
                 path={entryPath}

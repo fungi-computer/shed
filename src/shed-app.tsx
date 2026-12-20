@@ -966,6 +966,9 @@ export function ShedWorkspaceView({
                   label: "Files",
                   content: (
                     <FilesTab
+                      active={
+                        tab === "files" && liveContext?.visibility !== "hidden"
+                      }
                       app={app}
                       computerId={computerId}
                       onOpenInTerminal={openDirectory}
