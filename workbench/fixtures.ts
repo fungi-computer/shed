@@ -1,5 +1,9 @@
 import type { AppContext, AppRoot } from "@fungi.computer/agar";
-import { AppError, createCapabilityRegistry } from "@fungi.computer/agar";
+import {
+  AppError,
+  createCapabilityRegistry,
+  inertHostNavigation,
+} from "@fungi.computer/agar";
 import { appMethods } from "@fungi.computer/agar/backend";
 import {
   computerList,
@@ -10,7 +14,7 @@ import { runCommandInputSchema } from "../src/light-shell/run-command-contract.j
 
 type ShedConnection = Pick<
   AppRoot,
-  "capabilities" | "commands" | "context" | "ui"
+  "capabilities" | "commands" | "context" | "ui" | "window"
 >;
 
 /** Visual review never grants anything; host affordances decline politely. */
@@ -236,6 +240,10 @@ export function createShedFixture({
     },
   });
   const app: ShedConnection = {
+    window: {
+      navigation: inertHostNavigation,
+      onBeforeClose: () => () => undefined,
+    },
     ui: previewUi,
     commands: { register: () => Promise.resolve(() => undefined) },
     capabilities,

@@ -1,5 +1,39 @@
 # @fungi.computer/shed
 
+## 0.18.0
+
+### Minor Changes
+
+- Changes since 0.17.22:
+
+  - fix(shed): label content regions and remove CI capture process
+  - fix(shed): keep billing visible in Oyster host chrome
+  - fix(package-reels): move the Shed shot onto host chrome
+  - feat(shed): move Computer views into shared window chrome
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.3.46
+  - @fungi.computer/agar@0.46.3
+  - @fungi.computer/braid@0.9.8
+  - @fungi.computer/cairn@0.1.2
+  - @fungi.computer/caps@0.24.1
+  - @fungi.computer/computer-contract@0.6.58
+  - @fungi.computer/gills@0.4.2
+  - @fungi.computer/sigils@0.4.1
+  - @fungi.computer/stipe@0.1.4
+  - @fungi.computer/whistle@0.5.0
+
 ## 0.17.22
 
 ### Patch Changes
