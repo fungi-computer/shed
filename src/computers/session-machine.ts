@@ -359,9 +359,13 @@ function view(
     denied,
     connection: connection(state),
     showMessage: (state.phase === "failed" || retrying) && !options.covered,
-    // Reserve ownership through grant delivery even while no card is shown.
+    // Admission belongs to the panel before its renderer is ready too: a
+    // polled refusal must not toast before the card mounts. Keep ownership
+    // through grant delivery even while no card is shown.
     where:
-      state.phase === "failed" || retrying || state.grant !== "none"
+      state.phase === "starting" ||
+      state.phase === "failed" ||
+      state.grant !== "none"
         ? ("panel" as const)
         : null,
     retryAfterMs:
