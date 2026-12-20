@@ -38,6 +38,7 @@ import {
   computerStateGeneration,
   computerStateKind,
   forgetComputerStates,
+  setFailureOnScreen,
   subscribeFailureOnScreen,
 } from "./failure.js";
 import { useFailureOnScreen } from "./use-failure-once.js";
@@ -629,6 +630,17 @@ export function ShedWorkspaceView({
         }
       : undefined;
   const settled = useSettled(SETTLE_MS);
+  const waitingForContext =
+    !settled && (computerId === null || liveContext?.setup === undefined);
+  useEffect(() => {
+    if (!waitingForContext || !terminalAvailable || execOnly) return;
+    // Reads already run while setup settles. Reserve the terminal's notice
+    // ownership until its panel mounts and takes over in the same commit.
+    setFailureOnScreen("terminal", true);
+    return () => {
+      setFailureOnScreen("terminal", false);
+    };
+  }, [waitingForContext, terminalAvailable, execOnly]);
   const [previewPort, setPreviewPort] = useState<number | null>(null);
   const handledOpenRequest = useRef<string | null>(null);
   const [processNavigation, setProcessNavigation] = useState<Readonly<{
@@ -695,7 +707,7 @@ export function ShedWorkspaceView({
 
   // A host publishes its Computer and setup a moment after Shed mounts; an
   // empty page for that moment beats flashing a wrong state.
-  if (!settled && (computerId === null || liveContext?.setup === undefined))
+  if (waitingForContext)
     return <main aria-busy="true" className="h-full bg-base-100" />;
 
   if (computerId === null || runtimeMissing)
