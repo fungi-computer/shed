@@ -317,6 +317,19 @@ export function TerminalPanel({
       const fit = fitRef.current;
       const pane = paneRef.current;
       const terminalHost = hostRef.current;
+      // ghostty-web 0.4.0 compares integer canvas dimensions to unrounded
+      // physical sizes on every draw (coder/ghostty-web#198). Its Terminal
+      // does not forward RendererOptions.devicePixelRatio. Keep the pinned
+      // renderer at a whole backing scale; CSS sizing and input stay unchanged.
+      // Reflect isolates the workaround for that upstream-private field here.
+      // A collapsed pane still owns a render loop, so normalize before fitting.
+      if (alive && terminal?.renderer) {
+        Reflect.set(
+          terminal.renderer,
+          "devicePixelRatio",
+          Math.ceil(window.devicePixelRatio),
+        );
+      }
       if (
         !alive ||
         !terminal ||

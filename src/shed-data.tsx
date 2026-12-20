@@ -1,3 +1,4 @@
+import type { AppError } from "@fungi.computer/agar";
 import type {
   ComputerInstrumentSnapshot,
   ComputerUsage,
@@ -15,6 +16,7 @@ import type {
   ComputerPortsStatus,
 } from "./shed-ports.js";
 import type { ComputerCreate } from "./computers/use-computer-create.js";
+import type { UseQueryOptions } from "@tanstack/react-query";
 import type { ProcessAction } from "./shed-processes.js";
 
 export type ShedProcessCommand = {
@@ -68,6 +70,7 @@ export type ShedData = {
     output?:
       | {
           processId: string | null;
+          query(id: string): UseQueryOptions<ComputerProcessLogs, AppError>;
           data: ComputerProcessLogs | null;
           loading: boolean;
           failed: boolean;
