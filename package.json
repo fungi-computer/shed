@@ -41,7 +41,7 @@
     "@aws-sdk/client-bedrock-runtime": "^3.1127.0"
   },
   "devDependencies": {
-    "@fungi.computer/oyster": "0.87.21",
+    "@fungi.computer/oyster": "0.87.22",
     "@ladle/react": "5.1.1",
     "@tailwindcss/vite": "4.2.1",
     "@types/react": "18.3.3",
