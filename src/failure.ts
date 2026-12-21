@@ -28,9 +28,6 @@ export function failureMessage(what: string, cause: unknown): string {
   return typedFailureMessage(what, cause);
 }
 
-/** The one notice every "the Computer is in some state" failure shares. */
-const COMPUTER_STATE_TOAST_ID = "shed-computer-state";
-
 const hostFailureSchema = Schema.Struct({
   name: Schema.Literal("AppError"),
   code: Schema.Literal("HOST_FAILURE"),
@@ -142,7 +139,7 @@ const onScreen = new Set<string>();
 // What each caller currently says about the Computer.
 const computerStates = new Map<string, ComputerState>();
 let shownState: ComputerState | null = null;
-let shownComputerToastId: string | number | undefined = COMPUTER_STATE_TOAST_ID;
+let shownComputerToastId: string | number | undefined;
 let syncQueued = false;
 
 /**
@@ -168,7 +165,9 @@ function applyComputerNotice(): void {
   if (wanted === null) {
     if (shownState !== null && shownComputerToastId !== undefined)
       toast.dismiss(shownComputerToastId);
-    shownComputerToastId = COMPUTER_STATE_TOAST_ID;
+    // A recovered notice can still be exiting. Let Sonner give the next
+    // failure a fresh identity so the old exit cannot remove it.
+    shownComputerToastId = undefined;
   } else if (
     wanted.text !== shownState?.text ||
     wanted.retry !== shownState.retry
