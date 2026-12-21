@@ -1,5 +1,23 @@
 # @fungi.computer/shed
 
+## 0.18.12
+
+### Patch Changes
+
+- Changes since 0.18.11:
+
+  - fix(shed): retire recovered computer notice identities
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.48.0
+  - @fungi.computer/caps@0.27.0
+  - @fungi.computer/whistle@0.6.1
+  - @fungi.computer/agar-browser@0.4.1
+  - @fungi.computer/braid@0.9.16
+  - @fungi.computer/computer-contract@0.6.64
+
 ## 0.18.11
 
 ### Patch Changes
