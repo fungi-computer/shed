@@ -19,12 +19,20 @@ export function useFailureOnScreen(key: string): boolean {
  * seconds says so on its first failure only; the streak ends when a read
  * succeeds, or when `scope` (the selected Computer) changes. Callers that show
  * the same failure in place tell `setFailureOnScreen` under the same `key`.
+ * A manual Retry begins a new streak after that read settles.
  */
 export function useReportFailureOnce(
   key: string,
   message: string,
-  read: Readonly<{ isError: boolean; isSuccess: boolean; error: unknown }>,
+  read: Readonly<{
+    isError: boolean;
+    isSuccess: boolean;
+    error: unknown;
+    isFetching?: boolean;
+    errorUpdatedAt?: number;
+  }>,
   scope: string | null,
+  retry?: () => void,
 ): void {
   const reportedFor = useRef<{ scope: string | null } | null>(null);
   // A new generation (access was granted) ends every streak.
@@ -35,7 +43,7 @@ export function useReportFailureOnce(
   const lastGeneration = useRef(generation);
   // The error a read held when access was granted: stale, never re-reported.
   const stale = useRef<unknown>(undefined);
-  const { isError, isSuccess, error } = read;
+  const { isError, isSuccess, error, isFetching, errorUpdatedAt } = read;
   useEffect(() => {
     const reported = reportedFor.current;
     if (lastGeneration.current !== generation) {
@@ -46,8 +54,10 @@ export function useReportFailureOnce(
       reportedFor.current = null;
       clearComputerUnreachable(key);
     }
+    if (isFetching) return;
     if (!isError) {
-      if (isSuccess && reportedFor.current !== null) {
+      if (isSuccess) {
+        // Retry resets the streak before settling; its shared state still ends.
         reportedFor.current = null;
         clearComputerUnreachable(key);
       }
@@ -56,8 +66,29 @@ export function useReportFailureOnce(
     if (reportedFor.current !== null) return;
     if (stale.current !== undefined && stale.current === error) return;
     reportedFor.current = { scope };
-    reportCatchFailure(message, error, key);
-  }, [key, message, isError, isSuccess, error, scope, generation]);
+    reportCatchFailure(
+      message,
+      error,
+      key,
+      retry
+        ? () => {
+            reportedFor.current = null;
+            retry();
+          }
+        : undefined,
+    );
+  }, [
+    key,
+    message,
+    isError,
+    isSuccess,
+    error,
+    isFetching,
+    errorUpdatedAt,
+    scope,
+    generation,
+    retry,
+  ]);
   useEffect(
     () => () => {
       clearComputerUnreachable(key);

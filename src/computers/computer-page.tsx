@@ -12,6 +12,7 @@ import { toast } from "@fungi.computer/caps/components/toaster";
 import { cn } from "@fungi.computer/caps/lib/cn";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent,
@@ -102,14 +103,16 @@ export function ComputerPage({
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [showingDetails, setShowingDetails] = useState(false);
   const [split, setSplit] = useState<number | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = page.current;
     const content = body.current;
     if (!element || !content) return;
-    const observer = new ResizeObserver(() => {
-      setWidth(element.clientWidth);
-      setBodyHeight(content.clientHeight);
-    });
+    const measure = () => {
+      if (element.clientWidth > 0) setWidth(element.clientWidth);
+      if (content.clientHeight > 0) setBodyHeight(content.clientHeight);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     observer.observe(content);
     return () => {

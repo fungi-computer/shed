@@ -1,3 +1,4 @@
+import { Skeleton } from "@fungi.computer/caps/components/skeleton";
 import { fileKeys } from "./file-queries.js";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { Sigil } from "@fungi.computer/sigils";
@@ -23,8 +24,9 @@ import {
   RefreshCw,
   Terminal,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { reportCatchFailure } from "../failure.js";
+import { useReportFailureOnce } from "../use-failure-once.js";
 import { formatDuration } from "./computer-model.js";
 import { PreviewNote } from "./preview-pane.js";
 
@@ -83,7 +85,7 @@ export function FilesTab({
       return next;
     });
   };
-  if (root.listing.isSuccess && root.listing.data.entries.length === 0)
+  if (root.listing.data?.entries.length === 0)
     return (
       <div className="h-full overflow-auto">
         <EmptyState
@@ -177,16 +179,25 @@ function useFolder(
   active: boolean,
 ) {
   const [limit, setLimit] = useState(PAGE);
+  const queryKey = fileKeys.folder(computerId, path, limit);
   const listing = useQuery({
-    queryKey: fileKeys.folder(computerId, path, limit),
+    queryKey,
     refetchInterval: active ? 2_000 : false,
     queryFn: () =>
       listComputerFiles(app.capabilities, { path, limit, offset: 0 }),
   });
-  useEffect(() => {
-    if (listing.isError)
-      reportCatchFailure("Could not list this folder", listing.error);
-  }, [listing.isError, listing.error]);
+  const { refetch } = listing;
+  const retry = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+  const scope = JSON.stringify(queryKey);
+  useReportFailureOnce(
+    scope,
+    "Could not list this folder",
+    listing,
+    scope,
+    retry,
+  );
   return { listing, setLimit };
 }
 function FolderListing(props: FolderProps) {
@@ -213,14 +224,17 @@ function FolderRows({
 }: FolderProps & { folder: ReturnType<typeof useFolder> }) {
   if (listing.isPending)
     return (
-      <p
-        className="m-0 py-xs font-mono text-xs text-(--stipe-fg-muted)"
+      <div
+        role="status"
+        aria-label="Loading files"
+        aria-busy="true"
+        className="py-xs"
         style={{ paddingLeft: `${String(depth * 16 + 28)}px` }}
       >
-        Loading…
-      </p>
+        <Skeleton className="block h-8 w-3/4 motion-reduce:animate-none" />
+      </div>
     );
-  if (listing.isError)
+  if (listing.isError && listing.data === undefined)
     return (
       <Button
         size="xs"
