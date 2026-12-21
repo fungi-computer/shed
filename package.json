@@ -42,7 +42,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20260828.1",
-    "@fungi.computer/oyster": "0.88.10",
+    "@fungi.computer/oyster": "0.88.11",
     "@fungi.computer/puffball": "0.26.10",
     "@fungi.computer/tourtois": "0.48.11",
     "@ladle/react": "5.1.1",
