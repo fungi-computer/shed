@@ -83,6 +83,8 @@ type ComputerState = Readonly<{
    * error), stated a final cause, or this window may not use it.
    */
   kind: ComputerStateKind;
+  /** Retry the read whose cause this notice shows. */
+  retry?: () => void;
 }>;
 
 /** What every surface says when this window's Computer access is gone or missing. */
@@ -140,6 +142,7 @@ const onScreen = new Set<string>();
 // What each caller currently says about the Computer.
 const computerStates = new Map<string, ComputerState>();
 let shownState: ComputerState | null = null;
+let shownComputerToastId: string | number | undefined = COMPUTER_STATE_TOAST_ID;
 let syncQueued = false;
 
 /**
@@ -163,12 +166,33 @@ function applyComputerNotice(): void {
       null)
     : null;
   if (wanted === null) {
-    if (shownState !== null) toast.dismiss(COMPUTER_STATE_TOAST_ID);
-  } else if (wanted.text !== shownState?.text) {
-    const options = { id: COMPUTER_STATE_TOAST_ID, closeButton: true };
+    if (shownState !== null && shownComputerToastId !== undefined)
+      toast.dismiss(shownComputerToastId);
+    shownComputerToastId = COMPUTER_STATE_TOAST_ID;
+  } else if (
+    wanted.text !== shownState?.text ||
+    wanted.retry !== shownState.retry
+  ) {
+    const options: NonNullable<Parameters<typeof toast.error>[1]> = {
+      closeButton: true,
+    };
+    if (shownComputerToastId !== undefined) options.id = shownComputerToastId;
+    const retry = wanted.retry;
+    if (retry !== undefined)
+      options.action = {
+        label: "Retry",
+        onClick: () => {
+          // Sonner removes an action's toast after the click. A failed
+          // Retry needs a fresh id while that toast is still exiting.
+          shownComputerToastId = undefined;
+          retry();
+        },
+      };
     // A Computer that is on its way (starting, queued) is news, not an error.
-    if (wanted.kind === "waiting") toast.info(wanted.text, options);
-    else toast.error(wanted.text, options);
+    shownComputerToastId =
+      wanted.kind === "waiting"
+        ? toast.info(wanted.text, options)
+        : toast.error(wanted.text, options);
   }
   shownState = wanted;
 }
@@ -230,22 +254,31 @@ export function clearComputerUnreachable(key: string): void {
  * Report a failure as one toast. A Computer that did not answer shares one
  * notice across every call (`key` names the caller); a surface that shows its
  * failure in place passes its key to {@link setFailureOnScreen} and gets none.
+ * A read may supply its Retry action; shared notices keep the action paired
+ * with the same caller whose cause they show.
  */
 export function reportCatchFailure(
   message: string,
   cause: unknown,
   key: string = message,
+  retry?: () => void,
 ): void {
   reportCaughtError(cause);
   const state = computerState(cause);
   if (state !== null) {
-    computerStates.set(key, state);
+    if (retry === undefined) computerStates.set(key, state);
+    else computerStates.set(key, { ...state, retry });
     syncComputerNotice();
     return;
   }
   if (onScreen.has(key)) return;
   const shown = failureMessage(message, cause);
-  toast.error(shown, { id: shown, closeButton: true });
+  toast.error(shown, {
+    // An action removes its toast. Never reuse that exiting toast's id for
+    // a failed Retry; the read owner already deduplicates background failures.
+    ...(retry ? { action: { label: "Retry", onClick: retry } } : { id: shown }),
+    closeButton: true,
+  });
 }
 
 /**
