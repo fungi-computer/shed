@@ -202,7 +202,7 @@ export function ComputersList({
                   ?.id ?? "all",
               );
             }}
-            className="select-sm mt-sm w-full @2xl:hidden"
+            className="select-sm mt-sm w-full pl-lg pr-3xl @2xl:hidden"
           >
             {filters.map(({ id, label }) => (
               <option key={id} value={id}>

@@ -1,5 +1,23 @@
 # @fungi.computer/shed
 
+## 0.18.17
+
+### Patch Changes
+
+- Changes since 0.18.16:
+
+  - fix(apps): tighten bonsai trellis inkcap and shed
+  - fix(agar): say an unknown failure in plain words
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.4.4
+  - @fungi.computer/agar@0.49.1
+  - @fungi.computer/caps@0.27.4
+  - @fungi.computer/braid@0.9.19
+  - @fungi.computer/computer-contract@0.6.66
+
 ## 0.18.16
 
 ### Patch Changes
