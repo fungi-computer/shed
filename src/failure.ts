@@ -20,8 +20,8 @@ export class ComputerDeclined extends Error {
 /**
  * The one sentence a failure toast shows: what failed, then the decoded cause
  * (a Computer refusal, or an App error's stated cause). Any other rejection
- * may carry private host text, so it says only that the host returned an error
- * it did not describe; exception text never reaches the toast.
+ * may carry private host text, so it takes the generic line; exception text
+ * never reaches the toast.
  */
 export function failureMessage(what: string, cause: unknown): string {
   if (cause instanceof ComputerDeclined) return `${what}: ${cause.message}`;

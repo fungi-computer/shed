@@ -200,6 +200,12 @@ export function ProcessesTab({
     start !== undefined &&
     unavailableReason === undefined &&
     (error === null || error.reason === "failed");
+  const folderCounts = new Map<string, number>();
+  for (const process of processes ?? [])
+    if (process.cwd !== null)
+      folderCounts.set(process.cwd, (folderCounts.get(process.cwd) ?? 0) + 1);
+  const commonFolder =
+    [...folderCounts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   const listContent = (() => {
     if (processes === null && loading)
       return (
@@ -288,32 +294,33 @@ export function ProcessesTab({
                 type="button"
                 aria-label={`Show output of ${process.command}`}
                 aria-pressed={isSelected}
-                className="min-w-0 text-left outline-none"
+                className="flex h-full min-w-0 items-center justify-between gap-sm text-left outline-none"
+                title={processDetails(process)}
+                aria-description={processDetails(process)}
                 onClick={(event) => {
                   event.stopPropagation();
                   output?.select(process.id);
                 }}
               >
                 <span
-                  className="block truncate font-mono text-[13px] leading-4"
+                  className="min-w-0 truncate font-mono text-[13px] leading-4"
                   data-process-command
                 >
                   {process.command}
                 </span>
-                <span
-                  title={processDetails(process)}
-                  className="block truncate font-mono text-[11px] leading-3 text-(--stipe-fg-muted)"
-                >
-                  {process.cwd ?? "—"}
-                </span>
+                {process.cwd !== null && process.cwd !== commonFolder ? (
+                  <span className="max-w-[40%] truncate font-mono text-xs text-(--stipe-fg-muted)">
+                    {process.cwd}
+                  </span>
+                ) : null}
               </button>
               <span
-                className="text-right font-mono text-[11px] text-(--stipe-fg-muted)"
+                className="text-right font-mono text-xs text-(--stipe-fg-muted)"
                 data-process-port
               >
                 {process.port === null ? "—" : `:${String(process.port)}`}
               </span>
-              <span className="text-right font-mono text-[11px] text-(--stipe-fg-muted)">
+              <span className="text-right font-mono text-xs text-(--stipe-fg-muted)">
                 {processDuration(process, now) || "—"}
               </span>
               <span

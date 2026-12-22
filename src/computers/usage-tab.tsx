@@ -103,10 +103,8 @@ export function UsageTab({
           />
         ))}
       </div>
-      <p className="m-0 max-w-[72ch] text-sm text-(--stipe-fg-muted)">
-        Billed per second while awake. Sleeping is free. Periods use UTC. Costs
-        reflect when charges were recorded. Usage is recorded at checkpoints, so
-        these totals can lag behind the Computer's live uptime. {note}
+      <p className="m-0 text-xs text-(--stipe-fg-muted)" title={note}>
+        Billed per second while awake. Times are UTC.
       </p>
     </section>
   );
