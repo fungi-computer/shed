@@ -23,7 +23,7 @@ export const StateAndFacts = () => (
     <ul className="m-0 grid max-w-3xl list-none gap-lg p-0">
       {computers.map((computer) => (
         <li key={computer.id} className="grid gap-2xs">
-          <span className="flex items-baseline gap-md">
+          <span className="flex items-center gap-md">
             <span className="font-semibold">{computer.name}</span>
             <ComputerState
               runtime={computer.runtime}

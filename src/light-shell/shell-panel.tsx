@@ -1,5 +1,5 @@
 import type { AppRoot } from "@fungi.computer/agar";
-import { Loader } from "@fungi.computer/caps/components/loader";
+import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
 import { useCallback, useState, type ReactNode } from "react";
 import {
   TerminalPanel,
@@ -76,9 +76,12 @@ export function ShellPanel({
     terminalState === "starting" &&
     !retrying &&
     (runtime === undefined || runtime.kind === "ready") ? (
-      <div className="grid h-full min-h-0 flex-1 place-items-center">
-        <Loader size="sm" tone="primary" label="Starting shell" />
-      </div>
+      <LoadingState
+        className="self-start px-xl py-sm"
+        message="Starting shell"
+        size="sm"
+        framed={false}
+      />
     ) : undefined);
 
   return (

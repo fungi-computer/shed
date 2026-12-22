@@ -1,14 +1,10 @@
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { Button } from "@fungi.computer/caps/components/button";
 import { SearchInput } from "@fungi.computer/caps/components/input";
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger,
-} from "@fungi.computer/caps/components/tabs";
+import { Select } from "@fungi.computer/caps/components/select";
 import { cn } from "@fungi.computer/caps/lib/cn";
 import { BookOpen, Plus, Search } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ComputerMenu, type ComputerMenuActions } from "./computer-menu.js";
 import {
   formatHourly,
@@ -27,9 +23,6 @@ const filters = [
   { id: "sleeping", label: "Sleeping" },
   { id: "attention", label: "Needs attention" },
 ] as const satisfies readonly { id: ComputersFilter; label: string }[];
-
-/** The phone segmented control keeps the three filters a thumb needs. */
-const phoneFilters = filters.slice(0, 3);
 
 function matchesFilter(computer: ComputerSummary, filter: ComputersFilter) {
   switch (filter) {
@@ -72,7 +65,7 @@ export type ComputersListProps = {
 
 /**
  * The Team's Computers. A wide window shows a filter rail beside one quiet
- * table; a phone-width window shows two-line rows under a segmented control.
+ * table; a phone-width window shows compact rows under a segmented control.
  * The fleet total is said once, under the title.
  */
 export function ComputersList({
@@ -99,19 +92,22 @@ export function ComputersList({
       matchesFilter(computer, filter) && matchesQuery(computer, query),
   );
   const summary = `${String(running)} of ${String(runningLimit)} running · ${formatUsd(costToday)} today`;
-  const startAgain = (computer: ComputerSummary) =>
-    computer.runtime.state === "start_failed" && onStartAgain ? (
-      <button
-        type="button"
-        className="shed-start-again text-xs font-semibold text-error underline-offset-2 hover:underline"
-        onClick={(event) => {
-          event.stopPropagation();
+  const actionsFor = (computer: ComputerSummary): ComputerMenuActions => {
+    const actions = {
+      onOpen: () => {
+        onOpen(computer.id);
+      },
+      ...menuActions?.(computer),
+    };
+    if (computer.runtime.state === "start_failed" && onStartAgain)
+      return {
+        ...actions,
+        onStartAgain: () => {
           onStartAgain(computer.id);
-        }}
-      >
-        Start again
-      </button>
-    ) : null;
+        },
+      };
+    return actions;
+  };
   const empty =
     computers.length === 0 ? (
       <ComputersEmpty
@@ -179,46 +175,53 @@ export function ComputersList({
               />
             </div>
           ) : null}
-          {/* The first-run invitation carries the only New Computer then. */}
-          {computers.length > 0 ? (
-            <Button size="sm" onClick={onCreate}>
-              <Plus aria-hidden="true" className="size-4" />
-              <span className="@2xl:hidden">New</span>
-              <span className="hidden @2xl:inline">New Computer</span>
-            </Button>
-          ) : null}
+          <Button size="sm" onClick={onCreate}>
+            <Plus aria-hidden="true" className="size-4" />
+            <span className="@2xl:hidden">New</span>
+            <span className="hidden @2xl:inline">New Computer</span>
+          </Button>
         </header>
+        <div className="mt-sm @2xl:hidden">
+          <SearchInput
+            aria-label="Search name or id"
+            placeholder="Search name or id"
+            className="input-sm"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.currentTarget.value);
+            }}
+          />
+        </div>
         {computers.length > 0 ? (
-          <Tabs
+          <Select
+            aria-label="Filter Computers"
             value={filter}
-            onValueChange={(value) => {
+            onChange={(event) => {
               setFilter(
-                phoneFilters.find(({ id }) => id === value)?.id ?? "all",
+                filters.find(({ id }) => id === event.currentTarget.value)
+                  ?.id ?? "all",
               );
             }}
-            className="mt-lg @2xl:hidden"
+            className="select-sm mt-sm w-full @2xl:hidden"
           >
-            <TabsList variant="segmented" aria-label="Filter Computers">
-              {phoneFilters.map(({ id, label }) => (
-                <TabsTrigger key={id} value={id}>
-                  {label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+            {filters.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </Select>
         ) : null}
         {empty ?? (
           <div className="mt-lg overflow-hidden rounded-box border border-base-300 bg-base-100 @2xl:mt-xl">
             <ComputersTable
               computers={shown}
               onOpen={onOpen}
-              menuActions={menuActions}
-              startAgain={startAgain}
+              menuActions={actionsFor}
             />
             <ComputersRows
               computers={shown}
               onOpen={onOpen}
-              startAgain={startAgain}
+              menuActions={actionsFor}
             />
           </div>
         )}
@@ -231,17 +234,15 @@ function ComputersTable({
   computers,
   onOpen,
   menuActions,
-  startAgain,
 }: {
   computers: readonly ComputerSummary[];
   onOpen: (computerId: string) => void;
   menuActions: ComputersListProps["menuActions"];
-  startAgain: (computer: ComputerSummary) => ReactNode;
 }) {
   const head =
     "h-8 px-md text-left text-[11px] font-semibold uppercase tracking-wide text-(--stipe-fg-muted)";
   return (
-    <table className="hidden w-full border-collapse @2xl:table [&_td]:border-0 [&_td]:px-md [&_td]:py-0 [&_th]:border-0 [&_th]:py-0 [&_tbody_tr]:border-t [&_tbody_tr]:border-base-300">
+    <table className="hidden w-full border-collapse @2xl:table [&_td]:border-0 [&_td:not(:last-child)]:px-md [&_td:last-child]:px-0 [&_td]:py-0 [&_th]:border-0 [&_th]:py-0 [&_tbody_tr]:border-t [&_tbody_tr]:border-base-300">
       <thead className="bg-base-200/60">
         <tr>
           <th className={head}>Name</th>
@@ -249,7 +250,7 @@ function ComputersTable({
           <th className={head}>State</th>
           <th className={cn(head, "text-right")}>Processes</th>
           <th className={cn(head, "text-right")}>Today</th>
-          <th className={cn(head, "w-10")}>
+          <th className={cn(head, "w-7 px-0")}>
             <span className="sr-only">Actions</span>
           </th>
         </tr>
@@ -279,14 +280,13 @@ function ComputersTable({
                 </span>
               </button>
             </td>
-            <td>{computer.size.label}</td>
+            <td className="text-xs">{computer.size.label}</td>
             <td>
               <span className="flex items-center gap-md">
                 <ComputerState
                   runtime={computer.runtime}
                   detail={stateDetail(computer)}
                 />
-                {startAgain(computer)}
               </span>
             </td>
             <td className="text-right font-mono text-xs">
@@ -304,7 +304,7 @@ function ComputersTable({
               <ComputerMenu
                 computerId={computer.id}
                 name={computer.name}
-                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100"
+                className="size-6"
                 actions={{
                   onOpen: () => {
                     onOpen(computer.id);
@@ -323,52 +323,41 @@ function ComputersTable({
 function ComputersRows({
   computers,
   onOpen,
-  startAgain,
+  menuActions,
 }: {
   computers: readonly ComputerSummary[];
   onOpen: (computerId: string) => void;
-  startAgain: (computer: ComputerSummary) => ReactNode;
+  menuActions: ComputersListProps["menuActions"];
 }) {
   return (
     <ul className="m-0 grid list-none divide-y divide-base-300 p-0 @2xl:hidden">
-      {computers.map((computer) => {
-        const detail = stateDetail(computer);
-        return (
-          <li key={computer.id} data-computer-row={computer.id} className="h-8">
-            <div
-              role="button"
-              tabIndex={0}
-              className="grid h-full gap-0 px-md hover:bg-base-200/70"
-              onClick={() => {
-                onOpen(computer.id);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  onOpen(computer.id);
-                }
-              }}
-            >
-              <span className="flex min-w-0 items-center gap-x-md leading-4">
-                <span className="min-w-0 truncate font-semibold">
-                  {computer.name}
-                </span>
-                <ComputerState runtime={computer.runtime} />
-                {startAgain(computer)}
-              </span>
-              <span className="truncate font-mono text-[11px] leading-3 text-(--stipe-fg-muted)">
-                {[
-                  computer.size.label,
-                  detail,
-                  `${formatUsd(computer.costTodayUsd)} today`,
-                ]
-                  .filter((part) => part)
-                  .join(" · ")}
-              </span>
-            </div>
-          </li>
-        );
-      })}
+      {computers.map((computer) => (
+        <li
+          key={computer.id}
+          data-computer-row={computer.id}
+          className="flex h-8 items-center gap-sm px-sm"
+        >
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center gap-sm text-left text-xs"
+            onClick={() => {
+              onOpen(computer.id);
+            }}
+          >
+            <span className="min-w-0 truncate font-semibold">
+              {computer.name}
+            </span>
+            <span aria-hidden="true">·</span>
+            <ComputerState runtime={computer.runtime} className="shrink-0" />
+          </button>
+          <ComputerMenu
+            computerId={computer.id}
+            name={computer.name}
+            className="size-6 shrink-0"
+            actions={menuActions?.(computer) ?? {}}
+          />
+        </li>
+      ))}
     </ul>
   );
 }

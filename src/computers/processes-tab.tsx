@@ -6,6 +6,8 @@ import {
 } from "@fungi.computer/agar/computer";
 import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
 import { Button } from "@fungi.computer/caps/components/button";
+import { Input } from "@fungi.computer/caps/components/input";
+import { InputGroup } from "@fungi.computer/caps/components/input-group";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,7 +29,7 @@ import { reportCatchFailure, setFailureOnScreen } from "../failure.js";
 import { useFailureOnScreen } from "../use-failure-once.js";
 import type { ShedData } from "../shed-data.js";
 import { formatDuration } from "./computer-model.js";
-import { PreviewNote, type PreviewPort } from "./preview-pane.js";
+import { type PreviewPort } from "./preview-pane.js";
 
 const readPort = Schema.decodeUnknownOption(
   computerPortExposureSchema.fields.port,
@@ -88,6 +90,7 @@ export function ProcessesTab({
     loading,
     error,
     fix,
+    refresh,
     actions,
     stop,
     start,
@@ -98,7 +101,7 @@ export function ProcessesTab({
   onPreview,
   focusProcess = null,
   active = true,
-  placeholder = "Start a background command",
+  placeholder = "Background command",
   submitLabel = "Start",
 }: {
   processes: ShedData["processes"];
@@ -147,7 +150,7 @@ export function ProcessesTab({
     if (follow && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [follow, lines]);
   const run = (input: { command: string; cwd?: string; port?: number }) => {
-    if (!start) return;
+    if (!start || !canStart || starting) return;
     setStarting(true);
     void Promise.resolve(start(input)).then((started) => {
       setStarting(false);
@@ -186,6 +189,8 @@ export function ProcessesTab({
       setFailureOnScreen("processes", false);
     };
   }, [noteShown]);
+  const recover = fix ?? (error?.action === "retry" ? refresh : undefined);
+  const terminalOwnsFailure = error?.state != null && terminalSaysIt;
   const selectedId = output?.processId ?? null;
   const selected =
     output?.data?.process ??
@@ -202,22 +207,29 @@ export function ProcessesTab({
       );
     if (processes === null && error !== null)
       return (
-        <PreviewNote
+        <EmptyState
+          variant="list"
           title="Can't list processes"
-          action={
-            fix ? (
-              <Button size="sm" variant="outline" onClick={() => void fix()}>
+          className="min-h-0 flex-1"
+          actions={
+            recover && !terminalOwnsFailure ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void recover()}
+              >
                 {error.action === "grant" ? "Allow access" : "Try again"}
               </Button>
             ) : null
           }
-        >
-          {error.state !== null && terminalSaysIt
-            ? error.state === "denied"
-              ? "Allowing access lists them here."
-              : "Shed lists processes again once your Computer answers."
-            : error.message}
-        </PreviewNote>
+          description={
+            error.state !== null && terminalSaysIt
+              ? error.state === "denied"
+                ? "Allowing access lists them here."
+                : "Shed lists processes again once your Computer answers."
+              : error.message
+          }
+        />
       );
     if (processes === null || processes.length === 0)
       return (
@@ -235,11 +247,7 @@ export function ProcessesTab({
         </div>
       );
     return (
-      <ul
-        ref={list}
-        aria-label="Processes"
-        className="m-0 grid list-none gap-2xs p-0"
-      >
+      <ul ref={list} aria-label="Processes" className="m-0 grid list-none p-0">
         {processes.map((process) => {
           const outcome = processOutcome(process);
           const stopping = actions?.get(process.id) === "stopping";
@@ -256,7 +264,7 @@ export function ProcessesTab({
               data-process-state={process.state}
               data-process-sync={process.sync}
               className={cn(
-                "group grid h-8 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-sm @xl:grid-cols-[6.5rem_minmax(0,1fr)_auto_auto] @xl:gap-x-md rounded-field border-l-2 border-transparent px-sm hover:bg-base-200/70",
+                "group grid h-8 cursor-pointer grid-cols-[auto_minmax(0,1fr)_3.5rem_4rem_1.5rem] items-center gap-x-xs @xl:grid-cols-[4.5rem_minmax(0,1fr)_3.5rem_4rem_3rem] @xl:gap-x-sm rounded-field border-l-2 border-transparent px-sm hover:bg-base-200/70",
                 isSelected && "border-secondary bg-base-200/70",
               )}
               onClick={() => {
@@ -266,7 +274,15 @@ export function ProcessesTab({
               <Status
                 size="compact"
                 tone={outcome.tone}
-                label={stopping ? "stopping" : outcome.word}
+                label={
+                  <span className="sr-only @xl:not-sr-only">
+                    {stopping ? "stopping" : outcome.word}
+                  </span>
+                }
+                title={[outcome.word, processDetails(process)]
+                  .filter(Boolean)
+                  .join(" · ")}
+                className="min-w-0 text-[11px]"
               />
               <button
                 type="button"
@@ -279,7 +295,7 @@ export function ProcessesTab({
                 }}
               >
                 <span
-                  className="block truncate font-mono text-xs leading-4"
+                  className="block truncate font-mono text-[13px] leading-4"
                   data-process-command
                 >
                   {process.command}
@@ -288,17 +304,20 @@ export function ProcessesTab({
                   title={processDetails(process)}
                   className="block truncate font-mono text-[11px] leading-3 text-(--stipe-fg-muted)"
                 >
-                  {processDetails(process)}
+                  {process.cwd ?? "—"}
                 </span>
               </button>
-              <span className="flex items-center gap-md font-mono text-xs text-(--stipe-fg-muted)">
-                {process.port === null ? null : (
-                  <span data-process-port>:{process.port}</span>
-                )}
-                <span>{processDuration(process, now)}</span>
+              <span
+                className="text-right font-mono text-[11px] text-(--stipe-fg-muted)"
+                data-process-port
+              >
+                {process.port === null ? "—" : `:${String(process.port)}`}
+              </span>
+              <span className="text-right font-mono text-[11px] text-(--stipe-fg-muted)">
+                {processDuration(process, now) || "—"}
               </span>
               <span
-                className="flex items-center"
+                className="flex w-6 items-center justify-end @xl:w-12"
                 onClick={(event) => {
                   event.stopPropagation();
                 }}
@@ -383,59 +402,61 @@ export function ProcessesTab({
     <div className="@container h-full min-h-0 px-xl pb-lg">
       <div
         className={cn(
-          "grid h-full min-h-0 gap-xl",
-          selected &&
-            output &&
-            "@3xl:grid-cols-[minmax(0,45fr)_minmax(0,55fr)]",
+          "grid h-full min-h-0 gap-sm",
+          selected && output
+            ? "grid-rows-[auto_minmax(0,1fr)] @3xl:grid-rows-1 @3xl:grid-cols-[minmax(0,45fr)_minmax(0,55fr)]"
+            : "grid-rows-1",
         )}
       >
-        <div className="flex min-h-0 flex-col gap-md overflow-auto">
+        <div className="flex min-h-0 flex-col gap-sm overflow-auto py-sm">
           {unavailableReason ? (
             <p role="status" className="m-0 text-sm">
               {unavailableReason}
             </p>
           ) : null}
-          {canStart ? (
+          {start !== undefined && unavailableReason === undefined ? (
             <form
-              className="flex items-center gap-sm"
+              className="min-w-0"
               aria-label="Start a process"
               onSubmit={submit}
             >
-              <input
-                aria-label="Command"
-                name="command"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={placeholder}
-                className="h-8 min-w-0 flex-1 border-0 border-b border-base-300 bg-transparent px-xs font-mono text-xs outline-none placeholder:text-(--stipe-fg-muted) focus:border-secondary"
-                value={command}
-                disabled={starting}
-                onChange={(event) => {
-                  setCommand(event.currentTarget.value);
-                }}
-              />
-              <input
-                aria-label="Port (optional)"
-                name="port"
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="port"
-                className="h-8 w-16 border-0 border-b border-base-300 bg-transparent px-xs font-mono text-xs outline-none placeholder:text-(--stipe-fg-muted) focus:border-secondary"
-                value={port}
-                disabled={starting}
-                onChange={(event) => {
-                  setPort(event.currentTarget.value);
-                }}
-              />
-              <Button
-                type="submit"
-                size="sm"
-                variant="outline"
-                loading={starting}
-                disabled={command.trim() === ""}
-              >
-                {submitLabel}
-              </Button>
+              <InputGroup className="font-mono">
+                <Input
+                  aria-label="Command"
+                  name="command"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={placeholder}
+                  className="input-sm font-mono"
+                  value={command}
+                  disabled={starting || !canStart}
+                  onChange={(event) => {
+                    setCommand(event.currentTarget.value);
+                  }}
+                />
+                <Input
+                  aria-label="Port (optional)"
+                  name="port"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="port"
+                  className="input-sm max-w-16 font-mono"
+                  value={port}
+                  disabled={starting || !canStart}
+                  onChange={(event) => {
+                    setPort(event.currentTarget.value);
+                  }}
+                />
+                <Button
+                  type="submit"
+                  variant="outline"
+                  size="sm"
+                  loading={starting}
+                  disabled={!canStart || command.trim() === ""}
+                >
+                  {submitLabel}
+                </Button>
+              </InputGroup>
             </form>
           ) : null}
           {listContent}
@@ -443,7 +464,7 @@ export function ProcessesTab({
         {selected && output ? (
           <section
             aria-label="Process output"
-            className="flex min-h-48 flex-col overflow-hidden rounded-box border border-base-300 bg-base-300 shed-log-well"
+            className="flex min-h-48 flex-col overflow-hidden rounded-box border border-base-300 bg-base-300 shed-log-well @3xl:mt-sm"
           >
             <div className="flex h-8 shrink-0 items-center gap-sm px-md font-mono text-xs">
               <span className="min-w-0 flex-1 truncate">{header}</span>
@@ -451,7 +472,8 @@ export function ProcessesTab({
                 aria-label="Follow new output"
                 title="Follow new output"
                 aria-pressed={follow}
-                active={follow}
+                variant={follow ? "outline" : "ghost"}
+                className="text-(--stipe-fg-muted)"
                 icon={<Rss />}
                 onClick={() => {
                   setFollow((value) => !value);
@@ -484,20 +506,28 @@ export function ProcessesTab({
               </p>
             ) : null}
             {output.loading && !output.data ? (
-              <LoadingState size="sm" message="Loading output" framed={false} />
+              <LoadingState
+                className="px-md"
+                size="sm"
+                message="Loading output"
+                framed={false}
+              />
             ) : output.failed ? (
-              <div className="grid flex-1 place-items-center gap-sm p-lg text-center">
-                <p className="m-0 text-sm text-(--stipe-fg-muted)">
-                  The output couldn't be read.
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void output.retry()}
-                >
-                  Read the output again
-                </Button>
-              </div>
+              <EmptyState
+                variant="list"
+                title="Output couldn't be read"
+                className="min-h-0 flex-1"
+                description="Try reading this process's output again."
+                actions={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void output.retry()}
+                  >
+                    Try again
+                  </Button>
+                }
+              />
             ) : (
               <pre
                 ref={log}

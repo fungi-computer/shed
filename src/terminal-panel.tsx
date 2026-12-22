@@ -1,4 +1,3 @@
-import { Play, RotateCw, Settings } from "lucide-react";
 import { KeycapButton } from "@fungi.computer/caps/components/keycap";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import {
@@ -18,6 +17,7 @@ import {
   openComputerTerminal,
   type ComputerTerminalInformation,
 } from "@fungi.computer/agar/computer";
+import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { Button } from "@fungi.computer/caps/components/button";
 import { Loader } from "@fungi.computer/caps/components/loader";
@@ -28,6 +28,7 @@ import { FitAddon, Terminal } from "ghostty-web";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useReducer,
   useState,
@@ -175,6 +176,15 @@ export function TerminalPanel({
   const retrying = sessionView.retrying;
   const failure = sessionView.failure;
   const failureShown = sessionView.showMessage;
+  // Unrelated terminal updates must not reset LoadingState's wait timer.
+  const progressHeading = useMemo(
+    () => (
+      <span role="heading" aria-level={2}>
+        {failure.title}
+      </span>
+    ),
+    [failure.title],
+  );
   const connection = sessionView.connection;
   const sessionComputerId = sessionState.computerId;
   const retryNow = () => {
@@ -468,12 +478,11 @@ export function TerminalPanel({
         const createTerminal = (themeName: string, size?: TerminalSize) => {
           terminalRef.current?.dispose();
           host.replaceChildren();
-          // The terminal sits in a well one step off the page, so it reads as
-          // its own window in light themes too. Tokens are hex in the themes
-          // that set them; anything else keeps the palette's own background.
+          // Ghostty fills whole cells. Match the Screen behind it so the
+          // leftover fraction of a cell never looks like an extra right inset.
           const palette = terminalPalette(themeName);
           const well = getComputedStyle(themeRoot)
-            .getPropertyValue("--color-base-200")
+            .getPropertyValue("--color-base-100")
             .trim();
           const theme =
             palette && well.startsWith("#")
@@ -867,6 +876,9 @@ export function TerminalPanel({
   }, [commandRequest, state, view.phase, hasLight, sendKey]);
 
   const lightPhase = view.phase === "idle" ? "light" : view.phase;
+  // Exiting the light prompt leaves committed output on the screen. Only a
+  // replacement screen hides it; the recovery keycap does not clear history.
+  const terminalCovered = Boolean(screen) || failureShown || state === "closed";
   return (
     <div
       className="relative flex min-h-0 min-w-0 flex-1 flex-col"
@@ -921,8 +933,8 @@ export function TerminalPanel({
         <div ref={paneRef} className="relative min-h-0 flex-1 overflow-hidden">
           <div
             ref={hostRef}
-            className={`terminal-host absolute inset-0 overflow-hidden px-[var(--shed-edge,0.5rem)] pt-1 pb-0.5${screen ? " opacity-0" : ""}`}
-            aria-hidden={screen ? true : undefined}
+            className={`terminal-host absolute inset-0 overflow-hidden px-[var(--shed-edge,0.5rem)] pt-1 pb-0.5${terminalCovered ? " opacity-0" : ""}`}
+            aria-hidden={terminalCovered ? true : undefined}
           />
           {screen ? (
             <div className="absolute inset-0 flex flex-col">{screen}</div>
@@ -938,10 +950,10 @@ export function TerminalPanel({
             </div>
           ) : null}
           {hasLight && !screen && view.phase === "closed" ? (
-            <div className="absolute bottom-2 left-2">
+            <div className="absolute inset-0 grid place-items-center">
               <Button
                 size="sm"
-                variant="accent"
+                variant="outline"
                 onClick={() => {
                   lightInputRef.current?.reopen();
                   terminalRef.current?.focus();
@@ -949,6 +961,91 @@ export function TerminalPanel({
               >
                 Reopen shell
               </Button>
+            </div>
+          ) : null}
+          {failureShown ? (
+            <div className="absolute inset-0 flex overflow-auto">
+              {failure.progress ? (
+                <LoadingState
+                  className="self-start px-xl py-sm"
+                  message={progressHeading}
+                  detail={failure.description}
+                  size="sm"
+                  framed={false}
+                />
+              ) : (
+                <EmptyState
+                  variant="list"
+                  title={failure.title}
+                  description={failure.description}
+                  actions={
+                    <div className="flex flex-wrap justify-center gap-sm">
+                      {failure.manualRetry || failure.autoRetry ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={retrying}
+                          onClick={retryNow}
+                        >
+                          Try again
+                        </Button>
+                      ) : null}
+                      {failure.action ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={failure.action.pending}
+                          onClick={failure.action.run}
+                        >
+                          {failure.action.label}
+                        </Button>
+                      ) : null}
+                      {openRuntimeSetup && failure.manualRetry ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={setupWaiting}
+                          onClick={() => {
+                            setSetupWaiting(true);
+                            void openRuntimeSetup().then(
+                              (outcome) => {
+                                setSetupWaiting(false);
+                                if (outcome === "unavailable")
+                                  toast.info(
+                                    "Open System Settings → Computers from the desktop menu.",
+                                  );
+                              },
+                              (cause: unknown) => {
+                                setSetupWaiting(false);
+                                reportCatchFailure(
+                                  "Could not open Computer settings",
+                                  cause,
+                                );
+                              },
+                            );
+                          }}
+                        >
+                          Open settings
+                        </Button>
+                      ) : null}
+                    </div>
+                  }
+                />
+              )}
+            </div>
+          ) : !screen && state === "closed" ? (
+            <div className="absolute inset-0 grid content-center justify-items-center gap-sm p-md text-center">
+              <p className="m-0 text-sm">Terminal session ended.</p>
+              {terminalReady ? (
+                <Button
+                  className="terminal-reopen"
+                  size="sm"
+                  variant="outline"
+                  onClick={retryNow}
+                >
+                  Reopen terminal
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -967,89 +1064,6 @@ export function TerminalPanel({
           </div>
         </>
       ) : null}
-      {failureShown && (
-        <div className="absolute inset-0 flex flex-col overflow-auto bg-base-200">
-          <EmptyState
-            variant="list"
-            title={failure.title}
-            description={failure.description}
-            visual={
-              failure.progress || retrying ? (
-                <Loader size="sm" tone="primary" label="Computer starting" />
-              ) : undefined
-            }
-            actionList={
-              failure.progress
-                ? undefined
-                : [
-                    ...(failure.manualRetry || failure.autoRetry
-                      ? [
-                          {
-                            label: "Retry",
-                            icon: <RotateCw />,
-                            pending: failure.autoRetry ? retrying : undefined,
-                            onSelect: retryNow,
-                          },
-                        ]
-                      : []),
-                    ...(failure.action
-                      ? [
-                          {
-                            label: failure.action.label,
-                            icon: <Play />,
-                            pending: failure.action.pending,
-                            onSelect: failure.action.run,
-                          },
-                        ]
-                      : []),
-                    ...(openRuntimeSetup && failure.manualRetry
-                      ? [
-                          {
-                            label: "Open settings",
-                            icon: <Settings />,
-                            pending: setupWaiting,
-                            onSelect: () => {
-                              setSetupWaiting(true);
-                              void openRuntimeSetup().then(
-                                (outcome) => {
-                                  setSetupWaiting(false);
-                                  if (outcome === "unavailable")
-                                    toast.error(
-                                      "Open System Settings → Computers from the desktop menu.",
-                                    );
-                                },
-                                (cause: unknown) => {
-                                  setSetupWaiting(false);
-                                  reportCatchFailure(
-                                    "Could not open Computer settings",
-                                    cause,
-                                  );
-                                },
-                              );
-                            },
-                          },
-                        ]
-                      : []),
-                  ]
-            }
-          />
-        </div>
-      )}
-      {!screen && state === "closed" && (
-        <div className="absolute inset-0 grid content-center justify-items-center gap-2 bg-base-200 p-4 text-center">
-          <p className="m-0 text-sm">Terminal session ended.</p>
-          {terminalReady && (
-            <Button
-              className="terminal-reopen"
-              size="sm"
-              variant="accent"
-              onClick={retryNow}
-            >
-              Reopen terminal
-            </Button>
-          )}
-        </div>
-      )}
     </div>
   );
 }

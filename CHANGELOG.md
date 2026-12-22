@@ -1,5 +1,32 @@
 # @fungi.computer/shed
 
+## 0.18.16
+
+### Patch Changes
+
+- Changes since 0.18.15:
+
+  - fix(caps): keep joined actions fully visible while pending
+  - fix(shed): keep phone filenames readable beside details
+  - fix(shed): finish compact control and recovery polish
+  - fix(shed): retain blocked command controls during read failures
+  - fix(shed): preserve waiting reasons during terminal recovery
+  - fix(shed): polish computer pages and terminal states
+  - fix(shed): align compact input and action rows
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.4.3
+  - @fungi.computer/agar@0.49.0
+  - @fungi.computer/braid@0.9.18
+  - @fungi.computer/caps@0.27.3
+  - @fungi.computer/stipe@0.1.5
+  - @fungi.computer/computer-contract@0.6.65
+  - @fungi.computer/sigils@0.4.1
+
 ## 0.18.15
 
 ### Patch Changes

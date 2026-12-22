@@ -77,7 +77,7 @@ function previewTerminal(names: ShowcaseNames = {}) {
     information: () =>
       Promise.resolve({
         computerName: names.computer ?? "Workbench",
-        teamName: names.team ?? "Preview Team",
+        teamName: names.team ?? "Preview",
         modelDoor: names.computer ?? "Workbench",
         uptimeSeconds: 2 * 3600 + 14 * 60,
         version: "workbench",

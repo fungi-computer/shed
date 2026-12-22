@@ -1,6 +1,9 @@
+import { ChevronDown, ChevronUp, Square } from "lucide-react";
 import type { AppError } from "@fungi.computer/agar";
 import type { ComputerProcess } from "@fungi.computer/agar/computer";
 import { Button } from "@fungi.computer/caps/components/button";
+import { Input } from "@fungi.computer/caps/components/input";
+import { InputGroup } from "@fungi.computer/caps/components/input-group";
 import { Status } from "@fungi.computer/caps/components/status";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import { reportCatchFailure } from "../failure.js";
@@ -92,10 +95,6 @@ function OutputLines({ text }: { text: string }) {
     </pre>
   );
 }
-
-/** Row controls: link-styled, and a full 44px target under a finger. */
-const rowAction =
-  "shrink-0 whitespace-nowrap py-xs text-(--stipe-fg-muted) underline decoration-base-300 underline-offset-2 hover:text-base-content hover:decoration-current disabled:no-underline pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:px-xs";
 
 /** The finished command's exit, said once under its output. */
 function exitWord(process: ComputerProcess): string {
@@ -194,37 +193,40 @@ export function CommandRunner({
   return (
     <div
       ref={list}
-      className="flex min-h-0 w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto bg-inherit px-md pb-md"
+      className="flex min-h-0 w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto bg-inherit px-xl pb-md"
     >
       <form
         className="sticky top-0 z-10 flex items-center gap-sm bg-inherit py-sm"
         aria-label="Run a command"
         onSubmit={submit}
       >
-        <input
-          ref={input}
-          aria-label="Command"
-          name="command"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="Type a command"
-          className="h-8 min-w-0 flex-1 border-0 pointer-coarse:h-11 border-b border-base-300 bg-transparent px-xs font-mono text-xs outline-none placeholder:text-(--stipe-fg-muted) focus:border-secondary"
-          value={command}
-          disabled={running || !start || unavailableReason !== undefined}
-          onKeyDown={walk}
-          onChange={(event) => {
-            setCommand(event.currentTarget.value);
-            setRecall(null);
-          }}
-        />
-        <Button
-          type="submit"
-          size="sm"
-          loading={running}
-          disabled={!start || unavailableReason !== undefined}
-        >
-          Run
-        </Button>
+        <InputGroup className="font-mono">
+          <Input
+            ref={input}
+            aria-label="Command"
+            name="command"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Type a command"
+            className="input-sm font-mono"
+            value={command}
+            disabled={running || !start || unavailableReason !== undefined}
+            onKeyDown={walk}
+            onChange={(event) => {
+              setCommand(event.currentTarget.value);
+              setRecall(null);
+            }}
+          />
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            loading={running}
+            disabled={!start || unavailableReason !== undefined}
+          >
+            Run
+          </Button>
+        </InputGroup>
       </form>
       <p className="m-0 pb-sm text-xs text-(--stipe-fg-muted)">
         {previews
@@ -246,7 +248,7 @@ export function CommandRunner({
           {check ? (
             <button
               type="button"
-              className="text-(--stipe-fg-muted) underline underline-offset-2 hover:text-base-content disabled:no-underline pointer-coarse:min-h-11"
+              className="text-(--stipe-fg-muted) underline underline-offset-2 hover:text-base-content disabled:no-underline h-8"
               disabled={checking}
               onClick={() => {
                 setChecking(true);
@@ -280,7 +282,7 @@ export function CommandRunner({
       {processes && processes.length > 0 ? (
         <ul
           aria-label="Commands that ran"
-          className="m-0 grid min-w-0 list-none grid-cols-[minmax(0,1fr)] gap-2xs p-0"
+          className="m-0 grid w-full max-w-4xl min-w-0 list-none grid-cols-[minmax(0,1fr)] p-0"
         >
           {(showAll ? processes : processes.slice(0, RECENT)).map((process) => {
             const outcome = processOutcome(process);
@@ -290,7 +292,7 @@ export function CommandRunner({
             const stopping = actions?.get(process.id) === "stopping";
             return (
               <li key={process.id} data-process-state={process.state}>
-                <div className="flex min-h-7 flex-wrap items-center gap-x-md font-mono text-xs">
+                <div className="flex h-8 items-center gap-x-md font-mono text-xs">
                   {/* A running command pulses so it never reads as done. */}
                   <Status
                     size="compact"
@@ -304,7 +306,7 @@ export function CommandRunner({
                       run, so a phone without an Up key can rerun it too. */}
                   <button
                     type="button"
-                    className="min-w-0 flex-1 basis-24 py-xs text-left hover:underline pointer-coarse:min-h-11"
+                    className="min-w-0 flex-1 basis-24 py-xs text-left hover:underline h-8"
                     title={process.command}
                     aria-label={`Edit again: ${process.command}`}
                     onClick={() => {
@@ -313,17 +315,11 @@ export function CommandRunner({
                       input.current?.focus();
                     }}
                   >
-                    {/* The clamp sits inside the padding so a cut line never
-                        peeks; four lines keep similar long commands apart. */}
-                    <span className="line-clamp-4 [overflow-wrap:anywhere]">
-                      {process.command}
-                    </span>
+                    {/* The full command stays in its tooltip and editable draft. */}
+                    <span className="block truncate">{process.command}</span>
                   </button>
-                  {/* Time and actions wrap as one group, flush right, so a
-                      narrow row never strands a lone action. */}
-                  {/* Under a finger the group takes its own line on every
-                      row, so a row's height never jumps as its state does. */}
-                  <span className="ml-auto flex shrink-0 items-center gap-x-md pointer-coarse:basis-full pointer-coarse:justify-end">
+                  {/* Status and actions stay beside the bounded command list. */}
+                  <span className="ml-auto flex shrink-0 items-center gap-x-sm">
                     <span className="text-(--stipe-fg-muted)">
                       {/* The words carry the state, so colour is never alone. */}
                       {live || process.state === "uncertain"
@@ -333,22 +329,30 @@ export function CommandRunner({
                           : `${outcome.word} ${ranFor(process, now)}`}
                     </span>
                     {stoppable && stop ? (
-                      <button
+                      <Button
+                        size="sm"
+                        variant="ghost"
                         type="button"
-                        className={rowAction}
                         aria-label={`Stop ${process.command}`}
                         disabled={stopping}
                         onClick={() => {
                           void stop(process.id);
                         }}
                       >
-                        {stopping ? "Stopping…" : "Stop"}
-                      </button>
+                        <Square
+                          className="size-3 sm:hidden"
+                          aria-hidden="true"
+                        />
+                        <span className="hidden sm:inline">
+                          {stopping ? "Stopping…" : "Stop"}
+                        </span>
+                      </Button>
                     ) : null}
                     {output ? (
-                      <button
+                      <Button
+                        size="sm"
+                        variant="ghost"
                         type="button"
-                        className={rowAction}
                         aria-label={`${opened.has(process.id) ? "Hide" : "Show"} output of ${process.command}`}
                         onClick={() => {
                           setOpened((ids) => {
@@ -359,8 +363,23 @@ export function CommandRunner({
                           });
                         }}
                       >
-                        {opened.has(process.id) ? "Hide output" : "Show output"}
-                      </button>
+                        {opened.has(process.id) ? (
+                          <ChevronUp
+                            className="size-4 sm:hidden"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <ChevronDown
+                            className="size-4 sm:hidden"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="hidden sm:inline">
+                          {opened.has(process.id)
+                            ? "Hide output"
+                            : "Show output"}
+                        </span>
+                      </Button>
                     ) : null}
                   </span>
                 </div>
@@ -391,7 +410,7 @@ export function CommandRunner({
       {processes && processes.length > RECENT ? (
         <button
           type="button"
-          className="mt-xs self-start py-xs text-xs text-(--stipe-fg-muted) underline decoration-base-300 underline-offset-2 hover:text-base-content hover:decoration-current pointer-coarse:min-h-11"
+          className="mt-xs self-start py-xs text-xs text-(--stipe-fg-muted) underline decoration-base-300 underline-offset-2 hover:text-base-content hover:decoration-current h-8"
           onClick={() => {
             setShowAll((all) => !all);
           }}

@@ -115,6 +115,7 @@ export function createChromeHost(computerName = "field-notes") {
         className={`grid w-full place-items-center bg-base-200 ${fit === "container" ? "h-full" : "h-dvh"}`}
       >
         <WindowFrame
+          active
           floating={floating}
           style={{
             display: "flex",

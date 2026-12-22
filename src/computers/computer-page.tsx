@@ -37,7 +37,7 @@ export type ComputerPageProps = {
   computerId: string;
   name: string;
   runtime: ComputerRuntimeState | null;
-  facts: readonly (string | null | undefined | false)[];
+  facts: readonly { label: string; value: string }[];
   cost?: string | null | undefined;
   uptime?: number | null | undefined;
   power?:
@@ -171,10 +171,9 @@ export function ComputerPage({
     return item.count === undefined ? view : { ...view, count: item.count };
   });
   const terminalTab = solo || (narrow && selected === "terminal");
-  const drawer = hasTerminal && !narrow && !solo;
-  const details = facts.filter(
-    (fact): fact is string => typeof fact === "string" && fact !== "",
-  );
+  const desktopTerminal = hasTerminal && !narrow && !solo;
+  const drawer = desktopTerminal && !asleep;
+  const details = facts;
   const primary: Command[] = [];
   const menu: Command[] = [];
   if (action) {
@@ -185,22 +184,30 @@ export function ComputerPage({
     primary.push({
       command: {
         id: runtime?.state === "running" ? "stop-computer" : "wake-computer",
-        label: power.pending
-          ? runtime?.state === "running"
-            ? "Stopping…"
-            : "Starting…"
-          : power.on
-            ? "Stop Computer"
-            : "Wake Computer",
+        statusTone: runtime ? computerStateTone(runtime) : "neutral",
+        label:
+          runtime?.state === "start_failed"
+            ? "Start again"
+            : runtime?.state === "queued"
+              ? "Queued"
+              : power.pending
+                ? runtime?.state === "running"
+                  ? "Stopping…"
+                  : "Starting…"
+                : power.on
+                  ? "Stop"
+                  : "Wake",
         disabled: power.pending,
-        hint: power.label,
+        hint: runtime
+          ? `${computerStateWord(runtime)} · ${power.label}`
+          : power.label,
       },
       run: () => {
         power.onChange(!power.on);
       },
     });
   if (onNewComputer)
-    (narrow ? menu : primary).push({
+    menu.push({
       command: { id: "new-computer", label: "New Computer" },
       run: onNewComputer,
     });
@@ -254,16 +261,16 @@ export function ComputerPage({
     },
     primary: primary.map((item) => item.command),
     menu: menu.map((item) => item.command),
-    status: runtime
-      ? [
-          {
-            id: "runtime",
-            label: computerStateWord(runtime),
-            tone: computerStateTone(runtime),
-            presentation: "bead",
-          },
-        ]
-      : [],
+    status:
+      primary.length === 0 && runtime
+        ? [
+            {
+              id: "runtime",
+              label: computerStateWord(runtime),
+              tone: computerStateTone(runtime),
+            },
+          ]
+        : [],
     onAction: (id) => {
       const entry = [...primary, ...menu].find(
         (item) => item.command.id === id,
@@ -271,22 +278,30 @@ export function ComputerPage({
       if (entry && !entry.command.disabled) entry.run();
     },
   });
-  const readouts: AppStatusItem[] = [];
-  if (cost) readouts.push({ id: "cost", kind: "text", text: cost });
-  if (uptime != null)
-    readouts.push({
+  const readouts: AppStatusItem[] = [
+    { id: "cost", kind: "text", text: cost ?? "—" },
+    {
       id: "uptime",
       kind: "text",
-      text: `up ${formatDuration(uptime)}`,
-      priority: "low",
-    });
-  if (drawer)
-    readouts.push({
-      id: "terminal",
-      kind: "toggle",
-      text: terminalLabel,
-      pressed: drawerOpen,
-    });
+      text: uptime == null ? "up —" : `up ${formatDuration(uptime)}`,
+    },
+  ];
+  if (desktopTerminal)
+    readouts.push(
+      asleep
+        ? {
+            id: "terminal",
+            kind: "button",
+            text: terminalLabel,
+            disabled: true,
+          }
+        : {
+            id: "terminal",
+            kind: "toggle",
+            text: terminalLabel,
+            pressed: drawerOpen,
+          },
+    );
   useWindowStatus(app, readouts, ({ itemId }) => {
     if (itemId !== "terminal" || !drawer) return false;
     setDrawerOpen((open) => !open);
@@ -324,7 +339,7 @@ export function ComputerPage({
         >
           <div ref={body} className="relative flex min-h-0 flex-1 flex-col">
             <div
-              className="contents"
+              className={cn("contents", asleep && "invisible")}
               {...(asleep ? { inert: "", "aria-hidden": true } : {})}
             >
               <div
@@ -354,7 +369,7 @@ export function ComputerPage({
               {hasTerminal ? (
                 <section
                   aria-label={terminalLabel}
-                  hidden={narrow && !terminalTab}
+                  hidden={Boolean(asleep) || (narrow && !terminalTab)}
                   className={cn(
                     "flex min-h-0 flex-col",
                     !drawer || drawerOpen ? "flex-1" : "shrink-0",
@@ -365,6 +380,7 @@ export function ComputerPage({
                       aria-label="Preview and terminal size"
                       orientation="horizontal"
                       variant="notch"
+                      density="compact"
                       className="shrink-0 self-center"
                       value={paneHeight}
                       min={MIN_PANE}
@@ -384,17 +400,12 @@ export function ComputerPage({
                   <div
                     data-terminal-frame
                     className={cn(
-                      "flex min-h-0 flex-col overflow-hidden",
-                      // The terminal's text starts on the page's left edge.
-                      narrow ? "[--shed-edge:1rem]" : "[--shed-edge:1.5rem]",
+                      "flex min-h-0 flex-col overflow-hidden px-xl pb-sm [--shed-edge:0.5rem]",
                       (!drawer || drawerOpen) && "flex-1",
                     )}
                   >
                     <div
-                      className={cn(
-                        "flex min-h-0 flex-1",
-                        solo ? "bg-base-100" : "bg-base-200 shed-terminal-well",
-                      )}
+                      className="flex min-h-0 flex-1"
                       hidden={drawer && !drawerOpen}
                     >
                       {/* The card over the page says why; the terminal's
