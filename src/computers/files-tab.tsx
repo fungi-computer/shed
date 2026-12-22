@@ -24,8 +24,8 @@ import {
   RefreshCw,
   Terminal,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { reportCatchFailure } from "../failure.js";
+import { useCallback, useState } from "react";
+import { failureReason, reportCatchFailure } from "../failure.js";
 import { useReportFailureOnce } from "../use-failure-once.js";
 import { formatDuration } from "./computer-model.js";
 import { PreviewNote } from "./preview-pane.js";
@@ -112,9 +112,9 @@ export function FilesTab({
     );
   return (
     <div className="@container h-full min-h-0 px-xl pb-lg">
-      <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)] gap-xl @3xl:grid-cols-[280px_minmax(0,1fr)]">
-        <div className="flex min-h-0 flex-col overflow-auto">
-          <div className="flex h-8 items-center gap-sm px-xs">
+      <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-xl @3xl:grid-rows-1 @3xl:grid-cols-[280px_minmax(0,1fr)]">
+        <div className="flex max-h-64 min-h-0 flex-col overflow-auto @3xl:max-h-none">
+          <div className="flex h-8 shrink-0 items-center gap-sm px-xs">
             <span className="min-w-0 flex-1 truncate font-mono text-xs text-(--stipe-fg-muted)">
               {workspaceRoot}
             </span>
@@ -236,14 +236,11 @@ function FolderRows({
     );
   if (listing.isError && listing.data === undefined)
     return (
-      <Button
-        size="xs"
-        variant="link"
-        style={{ marginLeft: `${String(depth * 16 + 24)}px` }}
-        onClick={() => void listing.refetch()}
-      >
-        Try again
-      </Button>
+      <EmptyState
+        variant="list"
+        title="This folder couldn't be read"
+        description={failureReason(listing.error)}
+      />
     );
   const entries = [...listing.data.entries].sort(
     (a, b) =>
@@ -359,29 +356,36 @@ function FileView({
       return text.includes("\u0000") ? null : text;
     },
   });
-  useEffect(() => {
-    if (file.isError)
-      reportCatchFailure("Could not read this file", file.error);
-  }, [file.isError, file.error]);
+  const { refetch } = file;
+  const retry = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+  useReportFailureOnce(
+    JSON.stringify(fileKeys.file(computerId, path, entry.modifiedAt)),
+    "Could not read this file",
+    file,
+    path,
+    retry,
+  );
   const source = file.data?.replace(/\n$/u, "");
   const lines = source === undefined ? null : source.split("\n");
   const modified = formatDuration((Date.now() - entry.modifiedAt) / 1000);
   return (
     <section aria-label={path} className="flex min-h-0 min-w-0 flex-col gap-sm">
       <div className="flex h-8 shrink-0 items-center gap-md">
-        <span className="min-w-0 truncate font-mono text-sm">
+        <span className="min-w-0 flex-1 truncate font-mono text-sm">
           {path.startsWith(`${workspaceRoot}/`)
             ? path.slice(workspaceRoot.length + 1)
             : path}
         </span>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-(--stipe-fg-muted)">
-          {[
-            lines ? `${String(lines.length)} lines` : null,
-            formatBytes(entry.size),
-            `modified ${modified} ago`,
-          ]
-            .filter((part) => part !== null)
-            .join(" · ")}
+        <span className="flex max-w-1/3 min-w-0 items-center gap-xs font-mono text-xs text-(--stipe-fg-muted) @3xl:max-w-2/3">
+          {lines ? (
+            <span className="shrink-0">{String(lines.length)} lines</span>
+          ) : null}
+          <span className="truncate">
+            {lines ? "· " : ""}
+            {formatBytes(entry.size)} · modified {modified} ago
+          </span>
         </span>
         {onOpenInTerminal ? (
           <IconButton
@@ -411,15 +415,54 @@ function FileView({
       </div>
       <div className="min-h-0 flex-1 overflow-auto rounded-box border border-base-300 bg-base-300 shed-code-well">
         {tooLarge ? (
-          <p className="m-0 p-md text-sm text-(--stipe-fg-muted)">
-            This file is too large to read here. Open it in the terminal.
-          </p>
+          <EmptyState
+            variant="list"
+            title="This file is too large to read here"
+            description="Open it in the terminal."
+            actions={
+              onOpenInTerminal ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    onOpenInTerminal(
+                      path.slice(0, path.lastIndexOf("/")) || "/",
+                    );
+                  }}
+                >
+                  Open in terminal
+                </Button>
+              ) : undefined
+            }
+          />
         ) : file.isPending ? (
-          <LoadingState size="sm" message="Reading file" framed={false} />
+          <LoadingState
+            className="p-md"
+            size="sm"
+            message="Reading file"
+            framed={false}
+          />
         ) : file.data === null ? (
-          <p className="m-0 p-md text-sm text-(--stipe-fg-muted)">
-            This file isn't text.
-          </p>
+          <EmptyState
+            variant="list"
+            title="This file isn't text"
+            description="Open it in the terminal."
+            actions={
+              onOpenInTerminal ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    onOpenInTerminal(
+                      path.slice(0, path.lastIndexOf("/")) || "/",
+                    );
+                  }}
+                >
+                  Open in terminal
+                </Button>
+              ) : undefined
+            }
+          />
         ) : lines ? (
           <div className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-md p-md font-mono text-xs leading-5">
             <span
@@ -436,15 +479,11 @@ function FileView({
             />
           </div>
         ) : (
-          <div className="grid place-items-center p-lg">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void file.refetch()}
-            >
-              Read the file again
-            </Button>
-          </div>
+          <EmptyState
+            variant="list"
+            title="This file couldn't be read"
+            description={failureReason(file.error)}
+          />
         )}
       </div>
     </section>

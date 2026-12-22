@@ -1,6 +1,7 @@
 import {
   Dialog,
   DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogTitle,
@@ -17,7 +18,7 @@ import { Button } from "@fungi.computer/caps/components/button";
 import { HoldButton } from "@fungi.computer/caps/components/hold-button";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import { cn } from "@fungi.computer/caps/lib/cn";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, X } from "lucide-react";
 import { useState } from "react";
 import { reportCatchFailure } from "../failure.js";
 
@@ -28,7 +29,8 @@ import { reportCatchFailure } from "../failure.js";
  */
 export type ComputerMenuActions = Readonly<{
   /** Size, capacity and where it runs, shown by Details. */
-  details?: readonly string[] | undefined;
+  details?: readonly { label: string; value: string }[] | undefined;
+  onStartAgain?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
   onStop?: (() => void) | undefined;
   keepAwake?:
@@ -52,7 +54,15 @@ export function ComputerMenu({
   const [showingDetails, setShowingDetails] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const { details, onOpen, onStop, keepAwake, internet, onDelete } = actions;
+  const {
+    details,
+    onOpen,
+    onStop,
+    onStartAgain,
+    keepAwake,
+    internet,
+    onDelete,
+  } = actions;
   const switches = keepAwake !== undefined || internet !== undefined;
   return (
     <>
@@ -95,6 +105,11 @@ export function ComputerMenu({
           >
             Copy id
           </DropdownMenuItem>
+          {onStartAgain ? (
+            <DropdownMenuItem onSelect={onStartAgain}>
+              Start again
+            </DropdownMenuItem>
+          ) : null}
           {onStop ? (
             <DropdownMenuItem onSelect={onStop}>Stop</DropdownMenuItem>
           ) : null}
@@ -147,6 +162,7 @@ export function ComputerMenu({
             </DialogDescription>
             <DialogFooter>
               <Button
+                size="sm"
                 variant="ghost"
                 onClick={() => {
                   setConfirmingDelete(false);
@@ -155,6 +171,7 @@ export function ComputerMenu({
                 Cancel
               </Button>
               <HoldButton
+                size="sm"
                 variant="destructive"
                 loading={deleting}
                 holdHint="Press and hold to delete."
@@ -175,6 +192,9 @@ export function ComputerMenu({
                 Delete {name}
               </HoldButton>
             </DialogFooter>
+            <p className="m-0 text-right text-[11px] text-(--stipe-fg-muted)">
+              Press and hold to delete.
+            </p>
           </DialogContent>
         </Dialog>
       ) : null}
@@ -190,25 +210,31 @@ export function ComputerDetails({
   onOpenChange,
 }: {
   name: string;
-  facts: readonly string[];
+  facts: readonly { label: string; value: string }[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="grid max-w-sm gap-md">
-        <DialogTitle>{name}</DialogTitle>
-        <DialogDescription className="sr-only">
-          Size, capacity and where it runs.
-        </DialogDescription>
-        <ul
-          className="m-0 grid list-none gap-xs p-0 text-sm"
-          data-computer-facts
-        >
-          {facts.map((fact) => (
-            <li key={fact}>{fact}</li>
+        <div className="flex items-center justify-between gap-sm">
+          <DialogTitle>{name}</DialogTitle>
+          <DialogClose aria-label="Close details" className="btn-sm btn-circle">
+            <X className="size-4" />
+          </DialogClose>
+        </div>
+        <DialogDescription>Size, capacity and where it runs.</DialogDescription>
+        <dl className="m-0 grid text-sm" data-computer-facts>
+          {facts.map(({ label, value }) => (
+            <div
+              key={label}
+              className="grid min-h-8 grid-cols-[6rem_minmax(0,1fr)] items-center gap-md"
+            >
+              <dt className="text-(--stipe-fg-muted)">{label}</dt>
+              <dd className="m-0 font-mono text-xs">{value}</dd>
+            </div>
           ))}
-        </ul>
+        </dl>
       </DialogContent>
     </Dialog>
   );

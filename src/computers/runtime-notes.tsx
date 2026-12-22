@@ -4,6 +4,7 @@ import type {
 } from "@fungi.computer/agar/computer";
 import { Button } from "@fungi.computer/caps/components/button";
 import { Loader } from "@fungi.computer/caps/components/loader";
+import { computerStateWord } from "./computer-state.js";
 import type { ReactNode } from "react";
 import { asSentence } from "../sentence.js";
 
@@ -31,7 +32,12 @@ export function RuntimeCard({
   action: RuntimeCardAction | null;
 }) {
   const button = action ? (
-    <Button size="sm" loading={action.pending} onClick={action.run}>
+    <Button
+      size="sm"
+      variant="outline"
+      loading={action.pending}
+      onClick={action.run}
+    >
       {action.label}
     </Button>
   ) : null;
@@ -40,15 +46,20 @@ export function RuntimeCard({
       return null;
     case "sleeping": {
       const stopped =
-        processes
-          ?.filter((process) => process.endedReason === "idle-sleep")
-          .map((process) => process.command) ?? [];
+        processes?.filter((process) => process.endedReason === "idle-sleep") ??
+        [];
       return (
-        <Card title="Computer is stopped" action={button}>
+        <Card title="Computer is sleeping" action={button}>
           {stopped.length > 0 ? (
             <>
               Wake to resume{" "}
-              <span className="font-mono">{stopped.join(" and ")}</span>.
+              {stopped.map((process, index) => (
+                <span key={process.id}>
+                  {index === 0 ? null : " and "}
+                  <span className="font-mono">{process.command}</span>
+                </span>
+              ))}
+              .
             </>
           ) : (
             (runtime.reason ??
@@ -68,7 +79,7 @@ export function RuntimeCard({
       );
     case "queued":
       return (
-        <Card title={`${name} is queued`} action={null}>
+        <Card title={computerStateWord(runtime)} action={null}>
           It starts when capacity is available.
         </Card>
       );
@@ -94,7 +105,7 @@ function Card({
 }) {
   return (
     <div
-      className="flex max-w-md flex-col items-start gap-sm rounded-box border border-base-300 bg-base-200 p-lg"
+      className="flex w-full max-w-[400px] flex-col items-start gap-sm rounded-box border border-base-300 bg-base-200 p-lg"
       role="status"
       data-runtime-card
     >

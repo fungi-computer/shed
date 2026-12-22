@@ -123,7 +123,7 @@ export function NewComputerDialog({
         <form className="grid gap-lg" onSubmit={submit}>
           <DialogTitle>New Computer</DialogTitle>
           {/* Sections part with hairlines; the dialog is the only frame. */}
-          <div className="grid divide-y divide-base-300 border-y border-base-300">
+          <div className="grid">
             <div className="grid gap-xs py-md">
               <label
                 htmlFor={nameId}
@@ -165,16 +165,20 @@ export function NewComputerDialog({
                     key={size.id}
                     data-size={size.id}
                     className={cn(
-                      "grid min-h-8 cursor-pointer grid-cols-[auto_1fr_auto_auto] items-center gap-x-sm rounded-field border-l-2 border-transparent px-xs text-sm transition-colors hover:bg-base-200/70",
+                      "grid min-h-8 cursor-pointer grid-cols-[auto_minmax(0,1fr)_8rem_5rem] items-center gap-x-sm rounded-field border-l-2 border-transparent px-xs text-sm transition-colors hover:bg-base-200/70",
                       size.id === sizeId && "border-secondary bg-secondary/15",
                     )}
                   >
-                    <RadioGroupItem value={size.id} aria-label={size.label} />
+                    <RadioGroupItem
+                      value={size.id}
+                      aria-label={size.label}
+                      density="compact"
+                    />
                     <span className="font-semibold">{size.label}</span>
-                    <span className="font-mono text-xs text-(--stipe-fg-muted)">
+                    <span className="text-right font-mono text-xs tabular-nums text-(--stipe-fg-muted)">
                       {sizeResources(size)}
                     </span>
-                    <span className="font-mono text-xs">
+                    <span className="text-right font-mono text-xs tabular-nums">
                       {size.hourlyUsd === null
                         ? "Not billed by Fungi"
                         : formatHourly(size.hourlyUsd)}
@@ -197,7 +201,7 @@ export function NewComputerDialog({
               Internet access
             </label>
           </div>
-          <DialogFooter>
+          <DialogFooter className="border-t border-base-300 pt-md">
             <Button
               type="button"
               variant="ghost"

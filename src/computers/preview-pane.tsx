@@ -45,6 +45,7 @@ export function PreviewPane({
   onPortChange,
   onExpose,
   onUseTerminal,
+  onRetry,
   silent = null,
   failure = null,
 }: {
@@ -59,6 +60,8 @@ export function PreviewPane({
   onExpose?: (() => void) | undefined;
   /** Go to the terminal, where a server is started. */
   onUseTerminal?: (() => void) | undefined;
+  /** Retry the host’s exposed-port read. */
+  onRetry?: (() => void) | undefined;
   /**
    * The terminal already says why nothing can be shown, so this pane keeps to
    * one dimmed line of what it waits for.
@@ -90,12 +93,19 @@ export function PreviewPane({
     );
   if (preview === null && (status === "error" || status === "unavailable"))
     return (
-      <PreviewQuiet>
-        <PreviewNote title="Previews can't be listed right now">
-          {failure ??
-            "Start a web server, then expose its port to see it here."}
-        </PreviewNote>
-      </PreviewQuiet>
+      <EmptyState
+        variant="list"
+        className="h-full"
+        title="Previews can't be listed right now"
+        description={failure ?? "The host hasn't supplied a preview reading."}
+        actions={
+          onRetry ? (
+            <Button size="sm" variant="outline" onClick={onRetry}>
+              Try again
+            </Button>
+          ) : undefined
+        }
+      />
     );
   if (preview === null)
     return failure !== null ? (
@@ -239,16 +249,13 @@ export function PreviewNote({
   action?: ReactNode;
 }) {
   return (
-    <p
-      className="m-0 flex flex-wrap items-center gap-x-sm gap-y-xs text-sm text-(--stipe-fg-muted)"
-      role="status"
-    >
-      <span>
-        {title}
-        {children ? <>. {children}</> : null}
-      </span>
-      {action}
-    </p>
+    <EmptyState
+      variant="list"
+      className="w-full"
+      title={title}
+      description={children}
+      actions={action}
+    />
   );
 }
 

@@ -456,7 +456,7 @@ const sizeLabels = {
 >;
 
 type HostFacts = Readonly<{
-  facts: readonly (string | null)[];
+  facts: readonly { label: string; value: string }[];
   price: string | null;
   /** Every rate is zero: self-hosted or local, so Fungi bills nothing. */
   unbilled: boolean;
@@ -483,16 +483,36 @@ function hostFacts(
           ? "local, not billed"
           : `${rates.length > 1 ? `${backendLabels[rate.kind]} ` : ""}${formatHourly(coefficientToUsd(rate.hourlyCoefficient))}`,
       );
-  const facts = [
-    backend ? backendLabels[backend.kind] : null,
-    backend?.folderLabel ?? null,
-    uptimeSeconds === null ? null : `up ${formatDuration(uptimeSeconds)}`,
-    snapshot?.internet?.effective === false ? "internet off" : null,
-    snapshot?.size ? sizeLabels[snapshot.size.id] : null,
-    snapshot?.size
-      ? `${String(snapshot.size.vcpus)} vCPU · ${String(snapshot.size.memoryGib)} GiB`
-      : null,
-  ];
+  const facts =
+    snapshot === null && uptimeSeconds === null
+      ? []
+      : [
+          {
+            label: "Runs on",
+            value: backend ? backendLabels[backend.kind] : "—",
+          },
+          ...(backend?.folderLabel
+            ? [{ label: "Folder", value: backend.folderLabel }]
+            : []),
+          {
+            label: "Uptime",
+            value: uptimeSeconds === null ? "—" : formatDuration(uptimeSeconds),
+          },
+          {
+            label: "Size",
+            value: snapshot?.size ? sizeLabels[snapshot.size.id] : "—",
+          },
+          {
+            label: "Capacity",
+            value: snapshot?.size
+              ? `${String(snapshot.size.vcpus)} vCPU · ${String(snapshot.size.memoryGib)} GiB`
+              : "—",
+          },
+          {
+            label: "Price",
+            value: prices.length > 0 ? prices.join(" · ") : "—",
+          },
+        ];
   return {
     facts,
     price: prices.length > 0 ? prices.join(" · ") : null,
@@ -789,7 +809,8 @@ export function ShedWorkspaceView({
   const power =
     execOnly || runtime === null
       ? undefined
-      : runtime.state === "sleeping" && start
+      : (runtime.state === "sleeping" || runtime.state === "start_failed") &&
+          start
         ? {
             on: false,
             pending: start.pending,
@@ -813,7 +834,7 @@ export function ShedWorkspaceView({
             : undefined;
   const runtimeAction =
     start && runtime?.state === "sleeping"
-      ? { label: "Start", run: start.run, pending: start.pending }
+      ? { label: "Wake", run: start.run, pending: start.pending }
       : start && runtime?.state === "start_failed"
         ? { label: "Start again", run: start.run, pending: start.pending }
         : null;
@@ -829,7 +850,7 @@ export function ShedWorkspaceView({
   const headerAction: ComputerPageCommand | undefined = detailsMissing
     ? {
         id: "allow-details",
-        label: "Allow details",
+        label: "Allow Computer access",
         run: () => {
           void requestComputerAccess(app);
         },
@@ -843,10 +864,13 @@ export function ShedWorkspaceView({
       : null;
   const host = hostFacts(snapshot, uptime);
   // A Computer Fungi does not bill says so in the strip, not a zero figure.
-  const cost =
-    todayCost === null || host.unbilled ? host.price : `${todayCost} today`;
+  const cost = host.unbilled
+    ? host.price
+    : todayCost === null
+      ? null
+      : `${todayCost} today`;
   // When the strip shows today's cost, the hourly rate stays in Details.
-  const facts = cost === host.price ? host.facts : [...host.facts, host.price];
+  const facts = host.facts;
   const canReadFiles = app?.capabilities.has(computerList) === true;
   // A host with neither a terminal nor previews has nothing for the Preview
   // tab to show, so the command runner takes the page.
@@ -861,7 +885,14 @@ export function ShedWorkspaceView({
         computerId={computerId}
         name={name}
         runtime={runtime}
-        facts={execOnly && snapshot === null ? ["local", ...facts] : facts}
+        facts={
+          execOnly && snapshot === null
+            ? [
+                { label: "Runs on", value: "Local" },
+                ...facts.filter((fact) => fact.label !== "Runs on"),
+              ]
+            : facts
+        }
         cost={cost}
         power={power}
         asleep={
@@ -911,6 +942,13 @@ export function ShedWorkspaceView({
                                 : null
                       }
                       failure={portFailure?.message ?? null}
+                      onRetry={
+                        data.ports.refresh
+                          ? () => {
+                              void data.ports.refresh?.();
+                            }
+                          : undefined
+                      }
                       ports={ports}
                       status={portStatus}
                       setup={portSetup}
@@ -940,7 +978,7 @@ export function ShedWorkspaceView({
                 {
                   id: "processes",
                   label: "Processes",
-                  count: runningProcesses === 0 ? undefined : runningProcesses,
+                  count: runningProcesses,
                   content: (
                     <ProcessesTab
                       processes={data.processes}
@@ -958,7 +996,7 @@ export function ShedWorkspaceView({
                 {
                   id: "ports",
                   label: "Ports",
-                  count: ports?.length === 0 ? undefined : ports?.length,
+                  count: ports?.length ?? 0,
                   content: (
                     <PortsTab
                       ports={data.ports}

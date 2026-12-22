@@ -119,8 +119,8 @@ function snapshot(runtime: ComputerRuntimeState): ComputerInstrumentSnapshot {
   return {
     computerId: "Workbench",
     name: "field-notes",
-    size: { id: "standard-4", vcpus: 4, memoryGib: 12 },
-    rates: [{ kind: "platform-container", hourlyCoefficient: 15525 }],
+    size: { id: "default", vcpus: 4, memoryGib: 8 },
+    rates: [{ kind: "platform-container", hourlyCoefficient: 3000 }],
     runtime,
     backends: [
       {
@@ -407,11 +407,14 @@ export const TerminalConnecting = () => (
 export const OysterTry = () => <Workbench execOnly runtime={null} />;
 export const TerminalUnavailable = () => <Workbench terminal={false} />;
 export const NoComputerSelected = () => <Workbench selected={false} />;
-export const NoComputer = () => (
-  <div className="h-dvh w-full">
-    <NoTeamComputersState onAllowAccess={() => undefined} />
-  </div>
-);
+export const NoComputer = () => {
+  const [host] = useState(() => createChromeHost("No Computer"));
+  return (
+    <host.Frame>
+      <NoTeamComputersState onAllowAccess={() => undefined} />
+    </host.Frame>
+  );
+};
 
 /** Controlled presentation ports: canned command output, no Computer. */
 export const Light = () => {

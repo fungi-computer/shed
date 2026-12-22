@@ -24,21 +24,17 @@ export function ComputerRail({
             type="button"
             aria-current={computer.id === selectedId ? "page" : undefined}
             className={cn(
-              "grid h-8 w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-sm rounded-field border-l-2 border-transparent px-sm text-left hover:bg-base-100/60",
+              "grid h-8 w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-sm rounded-field border-l-2 border-transparent px-sm text-left text-[13px] hover:bg-base-100/60",
               computer.id === selectedId &&
                 "border-secondary bg-base-100/60 font-semibold",
             )}
+            title={computerStateWord(computer.runtime)}
             onClick={() => {
               onSelect(computer.id);
             }}
           >
             <Status size="compact" tone={computerStateTone(computer.runtime)} />
             <span className="min-w-0 truncate">{computer.name}</span>
-            <span className="text-xs font-normal whitespace-nowrap text-(--stipe-fg-muted)">
-              {computer.runtime.state === "queued"
-                ? "Queued"
-                : computerStateWord(computer.runtime)}
-            </span>
           </button>
         </li>
       ))}
