@@ -1,5 +1,23 @@
 # @fungi.computer/shed
 
+## 0.18.18
+
+### Patch Changes
+
+- Changes since 0.18.17:
+
+  - fix(shed): keep shell recovery on its original session
+  - fix(shed): bound shell readiness and refresh the first Computer
+  - fix(hub): carry computer runtime facts into apps
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.2
+  - @fungi.computer/caps@0.27.5
+  - @fungi.computer/agar-browser@0.4.5
+  - @fungi.computer/braid@0.9.20
+  - @fungi.computer/computer-contract@0.6.67
+
 ## 0.18.17
 
 ### Patch Changes

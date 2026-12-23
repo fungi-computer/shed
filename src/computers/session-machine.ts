@@ -3,6 +3,7 @@ import {
   isComputerAccessPending,
   isComputerDenied,
   isComputerUnreachable,
+  isTerminalTimeout,
 } from "../failure.js";
 import { asSentence } from "../sentence.js";
 import { computerUnreachableMessage } from "@fungi.computer/agar/computer-contracts";
@@ -41,8 +42,20 @@ function failureCopy(input: {
   pending: boolean;
   /** This window may not use the Computer; the way to ask, when it has one. */
   denied: TerminalRuntimeAction | "unavailable" | null;
+  timedOut: boolean;
+  attempts: number;
+  retrying: boolean;
 }) {
-  const { runtime, unreachable, cause, denied, pending } = input;
+  const {
+    runtime,
+    unreachable,
+    cause,
+    denied,
+    pending,
+    timedOut,
+    attempts,
+    retrying,
+  } = input;
   const none = {
     progress: false,
     autoRetry: false,
@@ -117,6 +130,17 @@ function failureCopy(input: {
               ? null
               : { ...denied, label: "Allow access" },
         };
+      if (timedOut)
+        return {
+          ...none,
+          title: cause?.replace(/\.$/u, "") ?? "The shell didn't answer",
+          description:
+            retrying || attempts < 1
+              ? "Trying again…"
+              : "Retry the connection.",
+          autoRetry: attempts < 1,
+          manualRetry: true,
+        };
       return unreachable
         ? {
             ...none,
@@ -143,7 +167,8 @@ export type ComputerSession = Readonly<{
   runtime: TerminalRuntime;
   phase: TerminalState;
   failure: Readonly<{
-    kind: "unreachable" | "pending" | "denied" | "cause" | "display";
+    kind:
+      "unreachable" | "pending" | "denied" | "cause" | "display" | "timeout";
     description: string;
   }> | null;
   grant: "none" | "asking" | "connecting";
@@ -205,13 +230,15 @@ function failed(
     failure: {
       kind: display
         ? "display"
-        : isComputerUnreachable(cause)
-          ? "unreachable"
-          : isComputerAccessPending(cause)
-            ? "pending"
-            : isComputerDenied(cause)
-              ? "denied"
-              : "cause",
+        : isTerminalTimeout(cause)
+          ? "timeout"
+          : isComputerUnreachable(cause)
+            ? "unreachable"
+            : isComputerAccessPending(cause)
+              ? "pending"
+              : isComputerDenied(cause)
+                ? "denied"
+                : "cause",
       description: asSentence(failureReason(cause)),
     },
   };
@@ -257,6 +284,9 @@ function transition(
             pending: state.failure?.kind === "pending",
             denied: null,
             cause: null,
+            timedOut: state.failure?.kind === "timeout",
+            attempts: state.attempts,
+            retrying: false,
           }).autoRetry)
       )
         return state;
@@ -264,10 +294,12 @@ function transition(
         ...state,
         phase: "starting",
         revision: state.revision + 1,
-        // Four steps reach the existing 30-second ceiling; retries continue.
+        // Keep host backoff; a person's Retry gives a timed-out shell a fresh attempt.
         attempts: event.automatic
           ? Math.min(4, state.attempts + 1)
-          : state.attempts,
+          : state.failure?.kind === "timeout"
+            ? 0
+            : state.attempts,
       };
     case "connecting":
       return state.phase === "starting"
@@ -337,15 +369,16 @@ function view(
   const retrying =
     state.phase === "starting" &&
     (state.failure?.kind === "unreachable" ||
-      state.failure?.kind === "pending");
+      state.failure?.kind === "pending" ||
+      state.failure?.kind === "timeout");
   const failure = failureCopy({
     runtime: state.runtime,
     unreachable: state.failure?.kind === "unreachable",
     pending: state.failure?.kind === "pending",
-    cause:
-      state.failure?.kind === "cause" || state.failure?.kind === "display"
-        ? state.failure.description
-        : null,
+    timedOut: state.failure?.kind === "timeout",
+    attempts: state.attempts,
+    retrying,
+    cause: state.failure?.description ?? null,
     denied: !denied
       ? null
       : options.allowAccess === undefined
@@ -356,6 +389,7 @@ function view(
     phase: state.phase,
     failure,
     retrying,
+    retryLabel: state.failure?.kind === "timeout" ? "Retry" : "Try again",
     denied,
     connection: connection(state),
     showMessage: (state.phase === "failed" || retrying) && !options.covered,
