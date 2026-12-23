@@ -54,7 +54,10 @@ export type ComputerPageProps = {
     Readonly<{ on: boolean; onChange: (on: boolean) => void }> | undefined;
   onNewComputer?: (() => void) | undefined;
   tabs: readonly ComputerPageTab[];
-  tab: string;
+  /** The view the member picked, or null before they pick one. */
+  tab: string | null;
+  /** The view a wide window rests on; a narrow one rests on the terminal. */
+  resting?: string | undefined;
   onTabChange: (tab: string) => void;
   terminal?: ReactNode;
   terminalLabel?: string;
@@ -91,6 +94,7 @@ export function ComputerPage({
   onNewComputer,
   tabs,
   tab,
+  resting = "terminal",
   onTabChange,
   terminal,
   terminalLabel = "Terminal",
@@ -121,7 +125,6 @@ export function ComputerPage({
   }, []);
   const narrow = width !== null && width < NARROW_WIDTH;
   const hasTerminal = terminal !== undefined;
-  const solo = hasTerminal && tabs.length === 0;
   const handledTerminalRequest = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (
@@ -134,8 +137,26 @@ export function ComputerPage({
     setDrawerOpen(true);
     if (narrow) onTabChange("terminal");
   }, [terminalRequest, width, narrow, onTabChange]);
+  const shownTabs: readonly Pick<ComputerPageTab, "id" | "label" | "count">[] =
+    hasTerminal ? [{ id: "terminal", label: terminalLabel }, ...tabs] : tabs;
+  const rest = hasTerminal && narrow ? "terminal" : resting;
+  const selected =
+    [tab, rest].find((id) => shownTabs.some((item) => item.id === id)) ??
+    shownTabs[0]?.id;
+  const views: AppView[] = shownTabs.map((item) => {
+    const view = {
+      id: item.id,
+      label: item.label,
+      icon: icons.get(item.id) ?? "computer",
+    } satisfies AppView;
+    return item.count === undefined ? view : { ...view, count: item.count };
+  });
+  const terminalTab = hasTerminal && selected === "terminal";
+  // A drawer under another view; the terminal view is the terminal itself.
+  const desktopTerminal = hasTerminal && !narrow && !terminalTab;
+  const drawer = desktopTerminal && !asleep;
   useEffect(() => {
-    if (!hasTerminal || narrow || solo) return;
+    if (!desktopTerminal) return;
     const toggle = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.key === "`") {
         event.preventDefault();
@@ -146,33 +167,7 @@ export function ComputerPage({
     return () => {
       window.removeEventListener("keydown", toggle, { capture: true });
     };
-  }, [hasTerminal, narrow, solo]);
-  const terminalIndex =
-    tabs.findIndex((item) => item.id !== "files" && item.id !== "usage") + 1;
-  const shownTabs: readonly Pick<ComputerPageTab, "id" | "label" | "count">[] =
-    solo
-      ? [{ id: "terminal", label: terminalLabel }]
-      : narrow && hasTerminal
-        ? [
-            ...tabs.slice(0, terminalIndex),
-            { id: "terminal", label: terminalLabel },
-            ...tabs.slice(terminalIndex),
-          ]
-        : tabs;
-  const selected = shownTabs.some((item) => item.id === tab)
-    ? tab
-    : (shownTabs[0]?.id ?? tab);
-  const views: AppView[] = shownTabs.map((item) => {
-    const view = {
-      id: item.id,
-      label: item.label,
-      icon: icons.get(item.id) ?? "computer",
-    } satisfies AppView;
-    return item.count === undefined ? view : { ...view, count: item.count };
-  });
-  const terminalTab = solo || (narrow && selected === "terminal");
-  const desktopTerminal = hasTerminal && !narrow && !solo;
-  const drawer = desktopTerminal && !asleep;
+  }, [desktopTerminal]);
   const details = facts;
   const primary: Command[] = [];
   const menu: Command[] = [];
