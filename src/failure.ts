@@ -54,6 +54,18 @@ const pendingDeliverySchema = Schema.Struct({
   code: Schema.Literal("DELIVERY_PENDING"),
 });
 
+const terminalTimeoutSchema = Schema.Struct({
+  reason: Schema.Literals(["shell_silent", "terminal_connection_timeout"]),
+  name: Schema.Literal("AppError"),
+  code: Schema.Literal("TIMEOUT"),
+  retryable: Schema.Literal(true),
+});
+
+/** The terminal host bounded its connection or guest readiness wait. */
+export function isTerminalTimeout(cause: unknown): boolean {
+  return Schema.is(terminalTimeoutSchema)(cause);
+}
+
 /** What the shared notice says while a permission change is still being delivered. */
 const accessPendingMessage =
   "Your access is still being set up. Shed connects when it is ready.";

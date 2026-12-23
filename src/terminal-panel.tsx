@@ -1,3 +1,4 @@
+import { LONG, nanoid } from "@fungi.computer/cairn";
 import { KeycapButton } from "@fungi.computer/caps/components/keycap";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import {
@@ -132,6 +133,7 @@ export function TerminalPanel({
     null,
   );
   const sessionRef = useRef<TerminalSession | null>(null);
+  const [sessionKey] = useState(() => nanoid(LONG));
   const [terminalReady, setTerminalReady] = useState(false);
   const [sessionState, send] = useReducer(
     computerSession.step,
@@ -635,7 +637,7 @@ export function TerminalPanel({
           cols: Math.max(2, terminal.cols),
           rows: Math.max(2, terminal.rows),
         },
-        { signal: controller.signal },
+        { signal: controller.signal, session: sessionKey },
       );
       if (!alive) {
         await opened.close();
@@ -827,6 +829,7 @@ export function TerminalPanel({
     terminalReady,
     writeOutput,
     sessionComputerId,
+    sessionKey,
   ]);
 
   useEffect(() => {
@@ -987,7 +990,7 @@ export function TerminalPanel({
                           loading={retrying}
                           onClick={retryNow}
                         >
-                          Try again
+                          {sessionView.retryLabel}
                         </Button>
                       ) : null}
                       {failure.action ? (
