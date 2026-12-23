@@ -69,11 +69,13 @@ function CommandOutput({
           ? query.data.lines.join("\n")
           : query.isPending
             ? "Reading output…"
-            : process.state === "running"
-              ? "No output yet."
-              : process.state === "uncertain"
-                ? "No output reported."
-                : "No output."
+            : query.isError
+              ? "Could not read command output."
+              : process.state === "running"
+                ? "No output yet."
+                : process.state === "uncertain"
+                  ? "No output reported."
+                  : "No output."
       }
     />
   );

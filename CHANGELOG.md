@@ -1,5 +1,22 @@
 # @fungi.computer/shed
 
+## 0.18.19
+
+### Patch Changes
+
+- Changes since 0.18.18:
+
+  - fix(caps): initialize toast state before observing headers
+  - fix(shed): read retained command output through the admitted host
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.3
+  - @fungi.computer/caps@0.27.6
+  - @fungi.computer/agar-browser@0.4.6
+  - @fungi.computer/braid@0.9.21
+  - @fungi.computer/computer-contract@0.6.68
+
 ## 0.18.18
 
 ### Patch Changes
