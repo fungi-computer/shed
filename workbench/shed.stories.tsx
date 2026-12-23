@@ -8,14 +8,16 @@ import type {
 import { createQueryClient } from "@fungi.computer/agar/query";
 import { Toaster } from "@fungi.computer/caps/components/toaster";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
 import { ShellPanel } from "../src/light-shell/shell-panel.js";
-import { NoTeamComputersState, ShedWorkspaceView } from "../src/shed-app.js";
+import { NoComputerState } from "../src/computers/no-computer-state.js";
+import { ShedWorkspaceView } from "../src/shed-app.js";
 import { ShedDataContext } from "../src/shed-data.js";
 import { createShedFixture } from "./fixtures.js";
 import { sizes } from "./redesign-fixtures.js";
 
 const createOffer = {
+  credit: null,
   sizes: Object.values(sizes),
   run: () =>
     Promise.resolve({
@@ -148,6 +150,7 @@ export function Workbench({
   ports: portsShown = true,
   bare = false,
   canCreate = false,
+  previewsOff = false,
 }: {
   runtime?: ComputerRuntimeState | null;
   name?: string;
@@ -162,6 +165,8 @@ export function Workbench({
   bare?: boolean;
   /** A member the host lets create Computers: the header offers New Computer. */
   canCreate?: boolean;
+  /** A host with port previews switched off. */
+  previewsOff?: boolean;
 }) {
   const [host] = useState(createChromeHost);
   const [now] = useState(() => Date.now());
@@ -263,11 +268,12 @@ export function Workbench({
                       setInternet: () => undefined,
                     },
               ports: {
-                status: bare
-                  ? "not-configured"
-                  : selected
-                    ? "loaded"
-                    : "unavailable",
+                status:
+                  bare || previewsOff
+                    ? "not-configured"
+                    : selected
+                      ? "loaded"
+                      : "unavailable",
                 items: ports,
                 expose: (port) => {
                   setPorts((current) => [
@@ -407,14 +413,38 @@ export const TerminalConnecting = () => (
 export const OysterTry = () => <Workbench execOnly runtime={null} />;
 export const TerminalUnavailable = () => <Workbench terminal={false} />;
 export const NoComputerSelected = () => <Workbench selected={false} />;
-export const NoComputer = () => {
+export const PreviewsOff = () => <Workbench previewsOff ports={false} />;
+function WithoutComputer({
+  create = null,
+}: {
+  create?: ComponentProps<typeof NoComputerState>["create"];
+}) {
   const [host] = useState(() => createChromeHost("No Computer"));
   return (
     <host.Frame>
-      <NoTeamComputersState onAllowAccess={() => undefined} />
+      <NoComputerState
+        app={null}
+        create={create}
+        absence="team-computers-empty"
+      />
     </host.Frame>
   );
-};
+}
+export const NoComputer = () => <WithoutComputer />;
+export const NoComputerNewComputer = () => (
+  <WithoutComputer create={createOffer} />
+);
+export const NoComputerNoCredit = () => (
+  <WithoutComputer
+    create={{
+      ...createOffer,
+      credit: {
+        message: "Add credit to this Team in Billing to create a Computer.",
+        add: () => undefined,
+      },
+    }}
+  />
+);
 
 /** Controlled presentation ports: canned command output, no Computer. */
 export const Light = () => {

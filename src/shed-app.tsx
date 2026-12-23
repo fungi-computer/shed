@@ -69,6 +69,10 @@ import { PreviewPane, type PreviewPort } from "./computers/preview-pane.js";
 import { useComputerInstrument } from "./computers/use-computer-instrument.js";
 import { useComputerCreate } from "./computers/use-computer-create.js";
 import { NewComputerDialog } from "./computers/new-computer-dialog.js";
+import {
+  NoComputerState,
+  openComputersGuide,
+} from "./computers/no-computer-state.js";
 
 const readProcessId = Schema.decodeUnknownOption(
   computerProcessSchema.fields.id,
@@ -310,7 +314,10 @@ function ShedWorkspace({
 
   if (appContext?.teamHasComputers === false)
     return (
-      <NoTeamComputersState
+      <NoComputerState
+        app={app}
+        create={create}
+        absence="team-computers-empty"
         onAllowAccess={
           app && !appContext.computerAccessGranted
             ? () => {
@@ -391,48 +398,6 @@ function ShedWorkspace({
         computerAccessGranted={appContext?.computerAccessGranted === true}
       />
     </ShedDataContext.Provider>
-  );
-}
-
-const openComputersGuide = () => {
-  globalThis.open(
-    "https://docs.fungi.computer/concepts/computer/",
-    "_blank",
-    "noopener",
-  );
-};
-
-export function NoTeamComputersState({
-  onAllowAccess,
-}: {
-  onAllowAccess?: () => void;
-}) {
-  return (
-    <main className="flex h-full min-h-0 flex-col bg-base-100 text-base-content">
-      <EmptyState
-        data-absence="team-computers-empty"
-        variant="list"
-        title="No Computer in this window"
-        description="Shed runs a terminal, processes and previews on one of your Team's Computers."
-        actionList={[
-          ...(onAllowAccess
-            ? [
-                {
-                  label: "Allow Computer access",
-                  icon: <ShieldCheck />,
-                  onSelect: onAllowAccess,
-                },
-              ]
-            : []),
-          {
-            label: "How Computers work",
-            icon: <BookOpen />,
-            meta: "docs",
-            onSelect: openComputersGuide,
-          },
-        ]}
-      />
-    </main>
   );
 }
 
@@ -629,7 +594,8 @@ export function ShedWorkspaceView({
   const openRequest = liveContext?.openRequest ?? null;
   const execOnly = liveContext?.setup?.terminal === "exec-only";
   const runtimeMissing = liveContext?.setup?.terminal === "missing";
-  const [tab, setTab] = useState("preview");
+  /** Null until the member picks a view; the page then rests on its own. */
+  const [tab, setTab] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const watchUsage = computer?.watchUsage;
   useEffect(() => {
@@ -732,40 +698,41 @@ export function ShedWorkspaceView({
   if (waitingForContext)
     return <main aria-busy="true" className="h-full bg-base-100" />;
 
+  if (computerId === null && !runtimeMissing)
+    return (
+      <NoComputerState
+        app={app}
+        create={computer?.create ?? null}
+        absence="computer-context"
+        description={
+          computerAccessGranted
+            ? "Shed runs on a Computer your Team owns, and none is attached here."
+            : "Allow Computer access to run Shed on one of your Team's Computers."
+        }
+        onAllowAccess={
+          app && !computerAccessGranted
+            ? () => {
+                void requestComputerAccess(app);
+              }
+            : undefined
+        }
+      />
+    );
+
+  // Only a missing command runner reaches this: a Computer cannot help it.
   if (computerId === null || runtimeMissing)
     return (
       <main className="flex h-full min-h-0 flex-col bg-base-100 text-base-content">
         <EmptyState
-          data-absence={
-            runtimeMissing ? "computer-runtime" : "computer-context"
-          }
+          data-absence="computer-runtime"
           role="status"
           variant="list"
-          title={
-            runtimeMissing
-              ? "Commands are unavailable"
-              : "No Computer in this window"
-          }
+          title="Commands are unavailable"
           description={
-            runtimeMissing
-              ? (liveContext.setup.terminalReason ??
-                "The command runner is not connected. Reopen Shed to reconnect.")
-              : computerAccessGranted
-                ? "Shed runs on a Computer your Team owns, and none is attached here."
-                : "Allow Computer access to run Shed on one of your Team's Computers."
+            liveContext?.setup?.terminalReason ??
+            "The command runner is not connected. Reopen Shed to reconnect."
           }
           actionList={[
-            ...(app && computerId === null && !computerAccessGranted
-              ? [
-                  {
-                    label: "Allow Computer access",
-                    icon: <ShieldCheck />,
-                    onSelect: () => {
-                      void requestComputerAccess(app);
-                    },
-                  },
-                ]
-              : []),
             {
               label: "How Computers work",
               icon: <BookOpen />,
@@ -874,9 +841,13 @@ export function ShedWorkspaceView({
   const canReadFiles = app?.capabilities.has(computerList) === true;
   // A host with neither a terminal nor previews has nothing for the Preview
   // tab to show, so the command runner takes the page.
-  const showPreview =
-    !execOnly ||
-    (portStatus !== "not-configured" && portStatus !== "unavailable");
+  // Previews switched off leave no entry behind, unless the host says how to
+  // switch them on.
+  const showPreview = execOnly
+    ? portStatus !== "not-configured" && portStatus !== "unavailable"
+    : portStatus !== "not-configured" || portSetup !== undefined;
+  // The terminal has the whole page until something is running to preview.
+  const resting = showPreview && ports?.length ? "preview" : "terminal";
   return (
     <>
       <ComputerPage
@@ -919,6 +890,7 @@ export function ShedWorkspaceView({
             : undefined
         }
         tab={tab}
+        resting={resting}
         onTabChange={setTab}
         tabs={[
           ...(showPreview
@@ -1103,6 +1075,7 @@ export function ShedWorkspaceView({
           open={creating}
           onOpenChange={setCreating}
           sizes={newComputer.sizes}
+          credit={newComputer.credit}
           onCreate={newComputer.run}
         />
       ) : null}

@@ -1,5 +1,24 @@
 # @fungi.computer/shed
 
+## 0.18.20
+
+### Patch Changes
+
+- Changes since 0.18.19:
+
+  - fix(shed): read credit from released hosts, open billing through the host
+    and read it again
+  - fix(shed): put the main key above the quiet rows and follow the hub proof
+  - fix(shed): open on the terminal and offer New Computer where there is none
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.4
+  - @fungi.computer/caps@0.27.7
+  - @fungi.computer/agar-browser@0.4.7
+  - @fungi.computer/braid@0.9.22
+  - @fungi.computer/computer-contract@0.6.69
+
 ## 0.18.19
 
 ### Patch Changes

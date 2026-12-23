@@ -27,6 +27,7 @@ import {
   sizeResources,
   type ComputerSizeOffer,
 } from "./computer-model.js";
+import type { ComputerCredit } from "./use-computer-create.js";
 
 const requestIds = defineIdFamily({
   family: "shed-computer-create",
@@ -43,6 +44,8 @@ export type NewComputerDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   sizes: readonly NewComputerSize[];
+  /** Why the Team cannot pay; said in place of Create Computer. */
+  credit?: ComputerCredit | null;
   /** The host creates the Computer, or refuses with the cause. */
   onCreate: (input: ComputerCreateInput) => Promise<ComputerCreateOutcome>;
 };
@@ -56,6 +59,7 @@ export function NewComputerDialog({
   open,
   onOpenChange,
   sizes,
+  credit = null,
   onCreate,
 }: NewComputerDialogProps) {
   const nameId = useId();
@@ -201,6 +205,11 @@ export function NewComputerDialog({
               Internet access
             </label>
           </div>
+          {credit ? (
+            <p role="status" className="m-0 text-sm">
+              {credit.message}
+            </p>
+          ) : null}
           <DialogFooter className="border-t border-base-300 pt-md">
             <Button
               type="button"
@@ -212,9 +221,15 @@ export function NewComputerDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" loading={creating}>
-              Create Computer
-            </Button>
+            {credit ? (
+              <Button type="button" size="sm" onClick={credit.add}>
+                Add credit
+              </Button>
+            ) : (
+              <Button type="submit" size="sm" loading={creating}>
+                Create Computer
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
