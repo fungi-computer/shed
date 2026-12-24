@@ -125,7 +125,7 @@ export function PortsTab({
               id={inputId}
               inputMode="numeric"
               placeholder="5173"
-              className="input-sm w-16 max-w-16 font-mono"
+              className="input-sm w-20 max-w-20 font-mono pointer-coarse:w-24 pointer-coarse:max-w-24"
               value={draft}
               disabled={!expose}
               onChange={(event) => {

@@ -447,7 +447,7 @@ export function ProcessesTab({
                   inputMode="numeric"
                   autoComplete="off"
                   placeholder="port"
-                  className="input-sm max-w-16 font-mono"
+                  className="input-sm max-w-20 font-mono pointer-coarse:max-w-24"
                   value={port}
                   disabled={starting || !canStart}
                   onChange={(event) => {
