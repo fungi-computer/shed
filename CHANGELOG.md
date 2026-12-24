@@ -1,5 +1,21 @@
 # @fungi.computer/shed
 
+## 0.18.21
+
+### Patch Changes
+
+- Changes since 0.18.20:
+
+  - fix(shed): publish the App without its test files
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/braid@0.9.23
+  - @fungi.computer/caps@0.27.8
+  - @fungi.computer/agar-browser@0.4.8
+  - @fungi.computer/agar@0.49.5
+  - @fungi.computer/computer-contract@0.6.70
+
 ## 0.18.20
 
 ### Patch Changes
