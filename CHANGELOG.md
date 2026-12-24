@@ -1,5 +1,42 @@
 # @fungi.computer/shed
 
+## 0.19.0
+
+### Minor Changes
+
+- Changes since 0.18.22:
+
+  - fix(agar-browser): create preview commands without a page
+  - fix(shed): say why a command has no result
+  - fix(computer): say that a full disk may keep files from being saved
+  - feat(hub): let credit decide how many Computers run
+  - fix(shed): show the whole port picker of a preview on a phone
+  - fix(computer): never call a vanished runtime saved
+  - fix(shed): run a process again on its port and keep what is on screen
+  - fix(shed): keep an open file current while a command rewrites it
+  - fix(shed): show every file of a large folder
+  - fix(computer): say that a stopped Computer crashed before it is started
+  - fix(hub): show truthful Team membership screens
+  - fix(computer): ask before every file an owner's stop would lose
+  - fix(computer): never report a failed save as saved
+  - fix(computers): show files that cannot be saved while they still exist
+  - feat(shed): register terminal drawer shortcut
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.5.0
+  - @fungi.computer/agar@0.50.0
+  - @fungi.computer/braid@0.9.25
+  - @fungi.computer/caps@0.27.9
+  - @fungi.computer/computer-contract@0.7.0
+  - @fungi.computer/whistle@0.7.0
+
 ## 0.18.22
 
 ### Patch Changes

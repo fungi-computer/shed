@@ -13,7 +13,7 @@ import {
 import { ComputerState } from "../src/computers/computer-state.js";
 import { ComputersList } from "../src/computers/computers-list.js";
 import { NewComputerDialog } from "../src/computers/new-computer-dialog.js";
-import { computers, runningLimit, sizes } from "./redesign-fixtures.js";
+import { computers, sizes } from "./redesign-fixtures.js";
 
 export default { title: "Shed / Computers" } satisfies StoryDefault;
 
@@ -54,7 +54,6 @@ function Fleet({ initial }: { initial: readonly ComputerSummary[] }) {
       <Toaster position="bottom-right" />
       <ComputersList
         computers={fleet}
-        runningLimit={runningLimit}
         fromHourlyUsd={sizes.small.hourlyUsd}
         guideHref="https://docs.fungi.computer/concepts/computer/"
         onOpen={() => undefined}

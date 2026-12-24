@@ -9,12 +9,18 @@ import {
   readComputerFile,
   type ComputerListing,
 } from "@fungi.computer/agar/computer";
+import { maximumListEntries } from "@fungi.computer/computer-contract/limits";
 import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
 import { Button } from "@fungi.computer/caps/components/button";
 import { IconButton } from "@fungi.computer/caps/components/icon-button";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import { cn } from "@fungi.computer/caps/lib/cn";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   ChevronDown,
   ChevronRight,
@@ -24,7 +30,7 @@ import {
   RefreshCw,
   Terminal,
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { failureReason, reportCatchFailure } from "../failure.js";
 import { useReportFailureOnce } from "../use-failure-once.js";
 import { formatDuration } from "./computer-model.js";
@@ -32,7 +38,6 @@ import { PreviewNote } from "./preview-pane.js";
 
 /** Where a Computer's own files start. */
 const workspaceRoot = "/workspace";
-const PAGE = 256;
 /** The host reads at most this much of one file. */
 const READ_LIMIT_BYTES = 128 * 1024;
 
@@ -85,7 +90,7 @@ export function FilesTab({
       return next;
     });
   };
-  if (root.listing.data?.entries.length === 0)
+  if (root.entries?.length === 0)
     return (
       <div className="h-full overflow-auto">
         <EmptyState
@@ -142,10 +147,12 @@ export function FilesTab({
         </div>
         {selected ? (
           <FileView
+            key={selected.path}
+            active={active}
             app={app}
             computerId={computerId}
             path={selected.path}
-            entry={selected.entry}
+            chosen={selected.entry}
             onOpenInTerminal={onOpenInTerminal}
           />
         ) : (
@@ -172,33 +179,75 @@ type FolderProps = {
   onSelect: (path: string, entry: Entry) => void;
 };
 
+/** One folder's loaded entries; every reader of a folder shares its read. */
+function useFolderEntries(
+  app: FolderProps["app"],
+  computerId: string,
+  path: string,
+  active: boolean,
+) {
+  const queryKey = fileKeys.folder(computerId, path);
+  const listing = useInfiniteQuery({
+    queryKey,
+    refetchInterval: active ? 2_000 : false,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      listComputerFiles(app.capabilities, {
+        path,
+        limit: maximumListEntries,
+        offset: pageParam,
+      }),
+    getNextPageParam: (page) => page.nextOffset,
+  });
+  const { data } = listing;
+  // A file made between two page reads shifts an entry into both.
+  const entries = useMemo(
+    () =>
+      data === undefined
+        ? undefined
+        : [
+            ...new Map(
+              data.pages.flatMap((page) =>
+                page.entries.map((entry) => [entry.name, entry] as const),
+              ),
+            ).values(),
+          ],
+    [data],
+  );
+  return { listing, entries, queryKey };
+}
+
 function useFolder(
   app: FolderProps["app"],
   computerId: string,
   path: string,
   active: boolean,
 ) {
-  const [limit, setLimit] = useState(PAGE);
-  const queryKey = fileKeys.folder(computerId, path, limit);
-  const listing = useQuery({
-    queryKey,
-    refetchInterval: active ? 2_000 : false,
-    queryFn: () =>
-      listComputerFiles(app.capabilities, { path, limit, offset: 0 }),
-  });
-  const { refetch } = listing;
+  const { listing, entries, queryKey } = useFolderEntries(
+    app,
+    computerId,
+    path,
+    active,
+  );
+  const { refetch, fetchNextPage, isFetchingNextPage, isFetchNextPageError } =
+    listing;
   const retry = useCallback(() => {
-    void refetch();
-  }, [refetch]);
-  const scope = JSON.stringify(queryKey);
+    void (isFetchNextPageError ? fetchNextPage() : refetch());
+  }, [refetch, fetchNextPage, isFetchNextPageError]);
+  // A person asked for the next page, so each failure of it is said, also
+  // during a streak of failed background reads.
+  const scope = JSON.stringify([
+    ...queryKey,
+    isFetchingNextPage ? "asked" : isFetchNextPageError ? "refused" : "read",
+  ]);
   useReportFailureOnce(
-    scope,
+    JSON.stringify(queryKey),
     "Could not list this folder",
     listing,
     scope,
     retry,
   );
-  return { listing, setLimit };
+  return { listing, entries };
 }
 function FolderListing(props: FolderProps) {
   const folder = useFolder(
@@ -220,7 +269,7 @@ function FolderRows({
   selected,
   onToggle,
   onSelect,
-  folder: { listing, setLimit },
+  folder: { listing, entries: listed },
 }: FolderProps & { folder: ReturnType<typeof useFolder> }) {
   if (listing.isPending)
     return (
@@ -234,7 +283,7 @@ function FolderRows({
         <Skeleton className="block h-8 w-3/4 motion-reduce:animate-none" />
       </div>
     );
-  if (listing.isError && listing.data === undefined)
+  if (listed === undefined)
     return (
       <EmptyState
         variant="list"
@@ -242,7 +291,7 @@ function FolderRows({
         description={failureReason(listing.error)}
       />
     );
-  const entries = [...listing.data.entries].sort(
+  const entries = [...listed].sort(
     (a, b) =>
       Number(b.type === "directory") - Number(a.type === "directory") ||
       a.name.localeCompare(b.name),
@@ -314,14 +363,15 @@ function FolderRows({
           </li>
         );
       })}
-      {listing.data.nextOffset !== null ? (
+      {listing.hasNextPage ? (
         <li>
           <Button
             size="xs"
             variant="link"
             style={{ marginLeft: `${String(depth * 16 + 24)}px` }}
+            disabled={listing.isFetchingNextPage}
             onClick={() => {
-              setLimit((value) => value + PAGE);
+              void listing.fetchNextPage();
             }}
           >
             Show more
@@ -336,19 +386,38 @@ function FileView({
   app,
   computerId,
   path,
-  entry,
+  chosen,
+  active,
   onOpenInTerminal,
 }: {
+  active: boolean;
   onOpenInTerminal?: (directory: string) => void;
   app: Pick<AppRoot, "capabilities">;
   computerId: string;
   path: string;
-  entry: Entry;
+  /** The row as it was when the file was chosen. */
+  chosen: Entry;
 }) {
+  // A command can rewrite the open file: its folder's own read says so, and
+  // keeps saying so after the folder is closed in the tree.
+  const folder = useFolderEntries(
+    app,
+    computerId,
+    path.slice(0, path.lastIndexOf("/")) || "/",
+    active,
+  );
+  const current = folder.entries?.find((row) => row.name === chosen.name);
+  const gone =
+    current === undefined &&
+    folder.entries !== undefined &&
+    !folder.listing.hasNextPage;
+  const entry = current ?? chosen;
   const tooLarge = entry.size > READ_LIMIT_BYTES;
   const file = useQuery({
     queryKey: fileKeys.file(computerId, path, entry.modifiedAt),
-    enabled: !tooLarge,
+    enabled: !tooLarge && !gone,
+    // The text on screen stays until its newer version has been read.
+    placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
       const text = await (
         await readComputerFile(app.capabilities, { path }, { signal })
@@ -414,7 +483,13 @@ function FileView({
         />
       </div>
       <div className="min-h-0 flex-1 overflow-auto rounded-box border border-base-300 bg-base-300 shed-code-well">
-        {tooLarge ? (
+        {gone ? (
+          <EmptyState
+            variant="list"
+            title="This file is no longer here"
+            description="It was moved or deleted on the Computer."
+          />
+        ) : tooLarge ? (
           <EmptyState
             variant="list"
             title="This file is too large to read here"

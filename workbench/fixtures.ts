@@ -1,3 +1,4 @@
+import { createPreviewCommands } from "@fungi.computer/agar-browser";
 import type { AppContext, AppRoot } from "@fungi.computer/agar";
 import {
   AppError,
@@ -117,6 +118,7 @@ const workspaceFiles = new Map<string, string>([
 function provideFiles(
   capabilities: ReturnType<typeof createCapabilityRegistry>,
 ) {
+  const modifiedAt = Date.now() - 4 * 60_000;
   capabilities.provide(computerList, {
     list: ({ path, offset, limit }) => {
       const prefix = `${path.replace(/\/$/, "")}/`;
@@ -137,7 +139,7 @@ function provideFiles(
           name: segment,
           type: relative.includes("/") ? "directory" : "file",
           size: contents.length,
-          modifiedAt: Date.now() - 4 * 60_000,
+          modifiedAt,
         });
       }
       const listing = [...entries.values()];
@@ -242,10 +244,11 @@ export function createShedFixture({
   const app: ShedConnection = {
     window: {
       navigation: inertHostNavigation,
+      onRecoverUnsavedText: () => () => undefined,
       onBeforeClose: () => () => undefined,
     },
     ui: previewUi,
-    commands: { register: () => Promise.resolve(() => undefined) },
+    commands: createPreviewCommands(),
     capabilities,
     context: {
       get: () => context,
