@@ -48,8 +48,6 @@ function matchesQuery(computer: ComputerSummary, query: string) {
 
 export type ComputersListProps = {
   computers: readonly ComputerSummary[];
-  /** How many Computers the Team may run at once. */
-  runningLimit: number;
   onOpen: (computerId: string) => void;
   onCreate: () => void;
   /** Start a Computer whose start failed; absent where the host cannot. */
@@ -70,7 +68,6 @@ export type ComputersListProps = {
  */
 export function ComputersList({
   computers,
-  runningLimit,
   onOpen,
   onCreate,
   onStartAgain,
@@ -91,7 +88,7 @@ export function ComputersList({
     (computer) =>
       matchesFilter(computer, filter) && matchesQuery(computer, query),
   );
-  const summary = `${String(running)} of ${String(runningLimit)} running · ${formatUsd(costToday)} today`;
+  const summary = `${String(running)} running · ${formatUsd(costToday)} today`;
   const actionsFor = (computer: ComputerSummary): ComputerMenuActions => {
     const actions = {
       onOpen: () => {

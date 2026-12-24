@@ -1,16 +1,19 @@
-import type {
-  AppRoot,
-  AppView,
-  AppHeaderCommand,
-  AppStatusItem,
+import {
+  registerCatalog,
+  type AppRoot,
+  type AppView,
+  type AppHeaderCommand,
+  type AppStatusItem,
 } from "@fungi.computer/agar";
 import { useHostNavigation, useWindowStatus } from "@fungi.computer/agar/react";
+import { terminalCommand } from "../commands.js";
 import type { ComputerRuntimeState } from "@fungi.computer/agar/computer";
 import type { SigilName } from "@fungi.computer/sigils/names";
 import { ResizeHandle } from "@fungi.computer/caps/components/resize-handle";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import { cn } from "@fungi.computer/caps/lib/cn";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -33,7 +36,7 @@ export type ComputerPageTab = Readonly<{
 export type ComputerPageCommand = AppHeaderCommand &
   Readonly<{ run: () => void }>;
 export type ComputerPageProps = {
-  app: Pick<AppRoot, "window" | "ui"> | null;
+  app: Pick<AppRoot, "window" | "ui" | "commands"> | null;
   computerId: string;
   name: string;
   runtime: ComputerRuntimeState | null;
@@ -155,19 +158,16 @@ export function ComputerPage({
   // A drawer under another view; the terminal view is the terminal itself.
   const desktopTerminal = hasTerminal && !narrow && !terminalTab;
   const drawer = desktopTerminal && !asleep;
+  const toggleDrawer = useCallback(() => {
+    setDrawerOpen((open) => !open);
+  }, []);
+  const commands = app?.commands;
   useEffect(() => {
-    if (!desktopTerminal) return;
-    const toggle = (event: KeyboardEvent) => {
-      if (event.ctrlKey && event.key === "`") {
-        event.preventDefault();
-        setDrawerOpen((open) => !open);
-      }
-    };
-    window.addEventListener("keydown", toggle, { capture: true });
-    return () => {
-      window.removeEventListener("keydown", toggle, { capture: true });
-    };
-  }, [desktopTerminal]);
+    if (!drawer || !commands) return;
+    return registerCatalog(commands, [
+      { ...terminalCommand, handler: toggleDrawer },
+    ]);
+  }, [commands, drawer, toggleDrawer]);
   const details = facts;
   const primary: Command[] = [];
   const menu: Command[] = [];
@@ -299,7 +299,7 @@ export function ComputerPage({
     );
   useWindowStatus(app, readouts, ({ itemId }) => {
     if (itemId !== "terminal" || !drawer) return false;
-    setDrawerOpen((open) => !open);
+    toggleDrawer();
     return true;
   });
   const available = Math.max(bodyHeight, 0);

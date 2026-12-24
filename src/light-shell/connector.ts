@@ -80,7 +80,10 @@ export async function runLightCommand(
   if ("error" in result) throw new ComputerDeclined(result);
   return {
     stdout: result.stdout,
-    stderr: result.stderr,
+    stderr:
+      result.message === undefined
+        ? result.stderr
+        : `${result.stderr}light: the command ran too long and was stopped; run \`full ${input.command}\` for longer work.\n`,
     exitCode: result.exitCode,
     cwd: input.cwd,
     env: input.env,

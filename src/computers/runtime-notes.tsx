@@ -8,7 +8,7 @@ import { computerStateWord } from "./computer-state.js";
 import type { ReactNode } from "react";
 import { asSentence } from "../sentence.js";
 
-/** The one start a card offers: Wake, or Start again after a failed start. */
+/** The one step a card offers: Wake, Start again, or Cancel a start that waits. */
 export type RuntimeCardAction = Readonly<{
   label: string;
   run: () => void;
@@ -60,10 +60,14 @@ export function RuntimeCard({
                 </span>
               ))}
               .
+              {runtime.reason === undefined
+                ? null
+                : ` ${asSentence(runtime.reason)}`}
             </>
+          ) : runtime.reason === undefined ? (
+            "It costs nothing while asleep."
           ) : (
-            (runtime.reason ??
-            "It costs nothing while asleep. Files are saved.")
+            asSentence(runtime.reason)
           )}
         </Card>
       );
@@ -73,21 +77,21 @@ export function RuntimeCard({
         <Card title={`Starting ${name}`} action={null}>
           <span className="flex items-center gap-sm">
             <Loader size="sm" tone="current" label={`Starting ${name}`} />
-            It wakes with its files where you left them.
+            It wakes with its saved files.
           </span>
         </Card>
       );
     case "queued":
       return (
-        <Card title={computerStateWord(runtime)} action={null}>
-          It starts when capacity is available.
+        <Card title={computerStateWord(runtime)} action={button}>
+          Waiting for a free server. It costs nothing until it starts.
         </Card>
       );
     case "start_failed":
       return (
         <Card title={`${name} didn't start`} action={button}>
           {runtime.reason === undefined
-            ? "Start it again. Its files are where you left them."
+            ? "Start it again. It starts with its saved files."
             : asSentence(runtime.reason)}
         </Card>
       );

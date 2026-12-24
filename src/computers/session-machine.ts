@@ -91,7 +91,7 @@ function failureCopy(input: {
         title: "Computer is stopped",
         description:
           runtime.reason === undefined
-            ? "It costs nothing while asleep. Files are saved."
+            ? "It costs nothing while asleep."
             : asSentence(runtime.reason),
         action:
           runtime.wake === undefined
@@ -104,7 +104,7 @@ function failureCopy(input: {
         title: "Your Computer didn't start",
         description:
           runtime.reason === undefined
-            ? "Start it again. Its files are where you left them."
+            ? "Start it again. It starts with its saved files."
             : asSentence(runtime.reason),
         action:
           runtime.startAgain === undefined

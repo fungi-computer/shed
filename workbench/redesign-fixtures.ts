@@ -38,9 +38,6 @@ export const sizes = {
   },
 } as const satisfies Record<ComputerSizeOffer["id"], ComputerSizeOffer>;
 
-/** The Team plan's running Computers at once. */
-export const runningLimit = 25;
-
 const minutes = (value: number) => value * 60;
 const hours = (h: number, m: number) => h * 3600 + m * 60;
 

@@ -6,6 +6,7 @@ import { pending } from "@fungi.computer/agar/backend-definition";
 import type { WhistleJsonValue } from "@fungi.computer/whistle";
 import { AppMethodRefusal } from "@fungi.computer/agar/backend";
 import {
+  appComputerExecutionBudget,
   computerProcessSchema,
   computerOperationResultSchema,
   maximumProcessRecords,
@@ -116,6 +117,59 @@ export type ShedRunCommandInput = z.output<typeof shedRunCommandInputSchema>;
 export type ShedRunCommandResult = z.output<typeof runCommandResultSchema>;
 
 /**
+ * What to do about a command that outlived an App's wait. An Agent starts it
+ * with its own Computer tool: a host refuses it an App's `start`.
+ */
+function longCommandMessage(caller: HostActor["kind"]): string {
+  return `This is taking longer than an App can wait. Start it in the background ${
+    caller === "agent"
+      ? "with start_process, then check on it with wait_process."
+      : "with start, then read its output with logs."
+  }`;
+}
+
+/**
+ * Why a command's outcome is unknown, as one closed set of plain sentences.
+ * The Computer's recorded cause can hold addresses and runtime text, so it
+ * only selects a sentence and is never repeated; its own log keeps it whole.
+ */
+function unknownOutcomeReason(cause: string | undefined): string {
+  if (
+    cause?.startsWith("The Computer restarted while this command was running")
+  )
+    return "The Computer restarted while this command was running";
+  if (cause?.startsWith("the Computer did not wake"))
+    return "The Computer did not start";
+  if (/Workspace(?:PreDispatch)?TransportError/u.test(cause ?? ""))
+    return "The connection to the Computer failed";
+  return "This command has no result, and the reason isn't known";
+}
+
+const noMachine =
+  "The command did not start because this host has no machine for its Computers";
+
+/** What a command without output tells its Agent and the person in Shed. */
+function missingOutput(
+  reply: Pick<
+    z.output<typeof computerOperationResultSchema>,
+    "status" | "cause"
+  >,
+): string {
+  switch (reply.status) {
+    case "accepted":
+    case "running":
+      return "This command is still running, so it has no output yet. Don't run it again.";
+    case "succeeded":
+    case "failed":
+      return "This command finished, but its output is no longer kept.";
+    case "unknown":
+    case "expired":
+      if (reply.cause?.startsWith(noMachine)) return `${noMachine}.`;
+      return `${unknownOutcomeReason(reply.cause)}. The command may or may not have run, so check before running it again.`;
+  }
+}
+
+/**
  * One bounded exec. A Workflow step's admitted `gitAccess` is identity only:
  * the trusted host supplies `$FUNGI_GIT_REMOTE` and its credentials after
  * native admission, so Shed sends and holds none.
@@ -127,6 +181,7 @@ export async function runShedCommand(
       input: Omit<ShedRunCommandInput, "gitAccess">,
     ): Promise<WhistleJsonValue>;
   }>,
+  caller: Readonly<{ kind: HostActor["kind"]; workflowStep: boolean }>,
 ): Promise<ShedRunCommandResult> {
   const exec: Omit<ShedRunCommandInput, "gitAccess"> = {
     command: input.command,
@@ -137,10 +192,31 @@ export async function runShedCommand(
     .union([computerOperationResultSchema, shedComputerRefusalSchema])
     .parse(await computerCall(() => computer.exec(exec)));
   if ("error" in reply)
-    return reply.error === "timeout" ? { error: reply.error } : reply;
-  if (reply.output === null) return { error: "output_unavailable" };
+    return reply.error === "timeout"
+      ? { error: reply.error, message: longCommandMessage(caller.kind) }
+      : reply;
+  // A Workflow step keeps its refusal, so a run never goes on as if the command
+  // had ended. Everyone else reads why in stderr, where the Computer puts its
+  // own "did not start".
+  if (reply.output === null) {
+    if (caller.workflowStep) return { error: "output_unavailable" };
+    return {
+      stdout: "",
+      stderr: missingOutput(reply),
+      exitCode: -1,
+      stdoutTruncated: false,
+      stderrTruncated: false,
+    };
+  }
   const { stdout, stderr, exitCode, truncated } = reply.output;
   return runCommandResultSchema.parse({
+    // Nothing but its time limit cancels a command an App waits for.
+    ...(reply.output.status === "cancelled" && {
+      message:
+        input.timeoutMs < appComputerExecutionBudget.maximumTimeMs
+          ? `The command was stopped after ${String(input.timeoutMs / 1_000)} seconds. Give it a longer timeoutMs, up to ${String(appComputerExecutionBudget.maximumTimeMs)}.`
+          : longCommandMessage(caller.kind),
+    }),
     stdout,
     stderr,
     exitCode,

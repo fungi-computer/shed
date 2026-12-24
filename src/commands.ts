@@ -1,6 +1,6 @@
 import type { WhistleCommand } from "@fungi.computer/whistle";
 
-/** Shed's palette commands; the Release declares exactly these. */
+/** Shed's palette commands; the Release declares these and the terminal one. */
 export function shedCommands(
   refreshPorts: () => Promise<void>,
   refreshProcesses: () => Promise<void>,
@@ -24,3 +24,11 @@ export function shedCommands(
     },
   ];
 }
+
+export const terminalCommand = {
+  id: "toggle-terminal",
+  title: "Toggle terminal drawer",
+  category: "Computer",
+  description: "Show or hide the terminal below the current tab.",
+  projections: { bindings: { values: ["ctrl+`", "<leader>t"] }, palette: {} },
+};

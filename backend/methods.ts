@@ -1,3 +1,4 @@
+import type { AppMethodCallContext } from "@fungi.computer/puffball/app-method-runtime";
 import { resultRows } from "@fungi.computer/agar/method-presentation";
 import { processesGill } from "./gills.js";
 import {
@@ -82,6 +83,13 @@ const bytes = z.strictObject({
  */
 const nativeRequestId = (hostKey: string | undefined, requestKey: string) =>
   hostKey === undefined ? requestKey : undefined;
+/**
+ * Whether a Workflow run made this call. The host gives every step a key, but
+ * attests `workflow` only for a published one; no Agent executes a step.
+ */
+const isWorkflowStep = (caller: AppMethodCallContext) =>
+  caller.workflow !== undefined ||
+  (caller.actor.kind !== "agent" && caller.idempotencyKey !== undefined);
 /** The script's command lines, without blanks and comments. */
 const commandLines = (command: string) =>
   command
@@ -435,7 +443,7 @@ export const appBackend = defineAppBackend<ShedMethodContext>({
     }),
     runCommand: defineAppMethod({
       description:
-        "Run a shell command on the attached Computer. Use cwd to choose an absolute working directory. The timeout is at most 45 seconds. In a Workflow Git step, use $FUNGI_GIT_REMOTE for the repository. Returns stdout, stderr, exitCode and a truncation flag for each stream, or an error code if the command cannot return output. A nonzero exitCode indicates failure or cancellation. Output may be truncated.",
+        "Run a shell command on the attached Computer. Use cwd to choose an absolute working directory. The timeout is at most 90 seconds; start longer work in the background instead. In a Workflow Git step, use $FUNGI_GIT_REMOTE for the repository. Returns stdout, stderr, exitCode and a truncation flag for each stream, or an error code if the command cannot return output. A nonzero exitCode indicates failure or cancellation. With exitCode -1 there is no result: stderr says why, and whether the command may have run. Output may be truncated.",
       effect: "write",
       label: "Run a command on your Computer",
       requires: ["computer.execute"],
@@ -446,7 +454,14 @@ export const appBackend = defineAppBackend<ShedMethodContext>({
         if (caller.computerId === null)
           return refusal.parse({ error: "not_granted" });
         const { exec } = computer;
-        return runShedCommand(input, { exec });
+        return runShedCommand(
+          input,
+          { exec },
+          {
+            kind: caller.actor.kind,
+            workflowStep: isWorkflowStep(caller),
+          },
+        );
       },
     }),
   },

@@ -1,5 +1,6 @@
 import * as z from "zod";
 import {
+  appComputerExecutionBudget,
   computerExecutionRequestSchema,
   computerOperationResultSchema,
   execOutputSchema,
@@ -48,9 +49,9 @@ const workspacePath = pathSchema.refine(
  * commands) through `app.methods`. The method's own replay identity and
  * backend selection stay host-owned, so the model/page input omits them.
  */
-export const runCommandInputSchema = computerExecutionRequestSchema({
-  maximumTimeMs: 45000,
-})
+export const runCommandInputSchema = computerExecutionRequestSchema(
+  appComputerExecutionBudget,
+)
   .omit({ requestId: true, backend: true })
   .extend({ cwd: workspacePath.optional() });
 
@@ -64,6 +65,8 @@ const runCommandOutputSchema = execOutputSchema
     stderr: z.string().max(maximumDecodedStreamBytes),
     stdoutTruncated: z.boolean(),
     stderrTruncated: z.boolean(),
+    /** Set when the command was stopped at its time limit: what to do instead. */
+    message: z.string().optional(),
   })
   .refine(
     (value) =>
@@ -78,7 +81,10 @@ export const runCommandResultSchema = z.union([
   runCommandOutputSchema,
   computerRefusalSchema,
   budgetRefusalSchema,
-  timeoutRefusalSchema.pick({ error: true }),
+  timeoutRefusalSchema
+    .pick({ error: true })
+    .extend({ message: z.string().optional() }),
+  // Only a Workflow step gets this; others read the reason in stderr.
   z.strictObject({
     error: z.literal("output_unavailable"),
   }),

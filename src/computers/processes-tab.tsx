@@ -27,7 +27,7 @@ import { Option, Schema } from "effect";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { reportCatchFailure, setFailureOnScreen } from "../failure.js";
 import { useFailureOnScreen } from "../use-failure-once.js";
-import type { ShedData } from "../shed-data.js";
+import type { ShedData, ShedProcessCommand } from "../shed-data.js";
 import { formatDuration } from "./computer-model.js";
 import { type PreviewPort } from "./preview-pane.js";
 
@@ -149,15 +149,18 @@ export function ProcessesTab({
   useEffect(() => {
     if (follow && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [follow, lines]);
-  const run = (input: { command: string; cwd?: string; port?: number }) => {
-    if (!start || !canStart || starting) return;
+  const run = async (input: ShedProcessCommand): Promise<boolean> => {
+    if (!start || !canStart || starting) return false;
     setStarting(true);
-    void Promise.resolve(start(input)).then((started) => {
-      setStarting(false);
-      if (started) {
-        setCommand("");
-        setPort("");
-      }
+    const started = await start(input);
+    setStarting(false);
+    return started;
+  };
+  const runDraft = (input: ShedProcessCommand) => {
+    void run(input).then((started) => {
+      if (!started) return;
+      setCommand("");
+      setPort("");
     });
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -165,7 +168,7 @@ export function ProcessesTab({
     const trimmed = command.trim();
     if (trimmed === "") return;
     if (port.trim() === "") {
-      run({ command: trimmed });
+      runDraft({ command: trimmed });
       return;
     }
     const decoded = Option.getOrNull(readPort(Number(port)));
@@ -175,7 +178,7 @@ export function ProcessesTab({
       });
       return;
     }
-    run({ command: trimmed, port: decoded });
+    runDraft({ command: trimmed, port: decoded });
   };
   // With no list to show, this tab says the failure itself; a toast would say
   // it twice.
@@ -376,11 +379,13 @@ export function ProcessesTab({
                     {process.state !== "running" && canStart ? (
                       <DropdownMenuItem
                         onSelect={() => {
-                          run(
-                            process.cwd === null
-                              ? { command: process.command }
-                              : { command: process.command, cwd: process.cwd },
-                          );
+                          // The same run again: its folder and its port too.
+                          const again: ShedProcessCommand = {
+                            command: process.command,
+                          };
+                          if (process.cwd !== null) again.cwd = process.cwd;
+                          if (process.port !== null) again.port = process.port;
+                          void run(again);
                         }}
                       >
                         Run again
@@ -519,7 +524,7 @@ export function ProcessesTab({
                 message="Loading output"
                 framed={false}
               />
-            ) : output.failed ? (
+            ) : output.failed && !lines?.length ? (
               <EmptyState
                 variant="list"
                 title="Output couldn't be read"
@@ -552,6 +557,18 @@ export function ProcessesTab({
                     : "No output yet."}
               </pre>
             )}
+            {output.failed && lines?.length ? (
+              <div className="flex items-center gap-sm px-md pb-sm text-xs text-(--stipe-fg-muted)">
+                Newer output couldn't be read.
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void output.retry()}
+                >
+                  Try again
+                </Button>
+              </div>
+            ) : null}
           </section>
         ) : null}
       </div>

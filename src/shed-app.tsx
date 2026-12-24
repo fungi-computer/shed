@@ -23,6 +23,7 @@ import {
   type ComputerInstrumentSnapshot,
   type ComputerRuntimeState,
 } from "@fungi.computer/agar/computer";
+import { computerUnsavedFilesText } from "@fungi.computer/agar/computer-contracts";
 import { Option, Schema } from "effect";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { useQueryClient } from "@tanstack/react-query";
@@ -517,6 +518,19 @@ function terminalRuntime(
   }
 }
 
+/** Stop takes one press here, so what it would lose is said beforehand. */
+function useUnsavedFilesNotice(runtime: ComputerRuntimeState | null): void {
+  const files = runtime?.state === "running" ? runtime.unsavedFiles : undefined;
+  const notice =
+    files === undefined
+      ? null
+      : `${files.total === 1 ? "A file" : `${String(files.total)} files`} can't be saved and will be lost when this Computer ${files.failed === undefined ? "stops" : "ends"}: ${computerUnsavedFilesText(files)}.${files.failed === undefined ? "" : " Its disk may be full: delete files you don't need."}`;
+  useEffect(() => {
+    if (notice !== null)
+      toast.warning(notice, { id: `unsaved-files:${notice}` });
+  }, [notice]);
+}
+
 /** How long Shed waits for the host's first context before showing an absence. */
 const SETTLE_MS = 400;
 
@@ -693,6 +707,8 @@ export function ShedWorkspaceView({
     setTab("preview");
   };
 
+  useUnsavedFilesNotice(snapshot?.runtime ?? null);
+
   // A host publishes its Computer and setup a moment after Shed mounts; an
   // empty page for that moment beats flashing a wrong state.
   if (waitingForContext)
@@ -804,7 +820,9 @@ export function ShedWorkspaceView({
       ? { label: "Wake", run: start.run, pending: start.pending }
       : start && runtime?.state === "start_failed"
         ? { label: "Start again", run: start.run, pending: start.pending }
-        : null;
+        : stop && runtime?.state === "queued"
+          ? { label: "Cancel", run: stop.run, pending: stop.pending }
+          : null;
   // Commands run but this window may not read the Computer's details: Stop,
   // Usage, Files and the facts line all need the list right as well.
   const detailsMissing =
