@@ -15,7 +15,7 @@
         "$TURBO_ROOT$/tooling/deployment/journey/{surface-driver.ts,error-text.mjs,error-text.d.mts}",
         "$TURBO_ROOT$/apps/hub/src/{computer-errors.ts,door-errors.ts}",
         "$TURBO_ROOT$/apps/tourtois/src/{app-directory-reconciliation.ts,app-launch.ts,app-windows.ts}",
-        "$TURBO_ROOT$/tooling/proof-runner/{isolated-chromium,owned-loopback,socket-relay}.mjs",
+        "$TURBO_ROOT$/tooling/proof-runner/{isolated-chromium,owned-loopback,proof-server,socket-relay}.mjs",
       ],
     },
 
