@@ -2,9 +2,11 @@ import * as z from "zod";
 import { Hex } from "effect/encoding";
 import type { HostActor } from "@fungi.computer/puffball/app-method-runtime";
 import { resolvedGitAccessSchema } from "@fungi.computer/braid/git-access";
-import { pending } from "@fungi.computer/agar/backend-definition";
+import {
+  AppMethodRefusal,
+  pending,
+} from "@fungi.computer/agar/backend-definition";
 import type { WhistleJsonValue } from "@fungi.computer/whistle";
-import { AppMethodRefusal } from "@fungi.computer/agar/backend";
 import {
   appComputerExecutionBudget,
   computerProcessSchema,
