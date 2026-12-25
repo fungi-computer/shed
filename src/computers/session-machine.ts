@@ -3,6 +3,7 @@ import {
   isComputerAccessPending,
   isComputerDenied,
   isComputerUnreachable,
+  isConnectionLost,
   isTerminalTimeout,
 } from "../failure.js";
 import { asSentence } from "../sentence.js";
@@ -43,6 +44,8 @@ function failureCopy(input: {
   /** This window may not use the Computer; the way to ask, when it has one. */
   denied: TerminalRuntimeAction | "unavailable" | null;
   timedOut: boolean;
+  /** The host lost the connection; only the person starts another. */
+  lost: boolean;
   attempts: number;
   retrying: boolean;
 }) {
@@ -53,6 +56,7 @@ function failureCopy(input: {
     denied,
     pending,
     timedOut,
+    lost,
     attempts,
     retrying,
   } = input;
@@ -82,13 +86,13 @@ function failureCopy(input: {
         description:
           runtime.position === undefined
             ? "The terminal connects when it is up."
-            : "It starts when a host has room. The terminal connects when it is up.",
+            : "It starts when a server has room. The terminal connects when it is up.",
         progress: true,
       };
     case "asleep":
       return {
         ...none,
-        title: "Computer is stopped",
+        title: "Computer is sleeping",
         description:
           runtime.reason === undefined
             ? "It costs nothing while asleep."
@@ -141,6 +145,13 @@ function failureCopy(input: {
           autoRetry: attempts < 1,
           manualRetry: true,
         };
+      if (lost)
+        return {
+          ...none,
+          title: "Connection lost",
+          description: "The connection to this Computer was lost.",
+          manualRetry: true,
+        };
       return unreachable
         ? {
             ...none,
@@ -168,7 +179,13 @@ export type ComputerSession = Readonly<{
   phase: TerminalState;
   failure: Readonly<{
     kind:
-      "unreachable" | "pending" | "denied" | "cause" | "display" | "timeout";
+      | "unreachable"
+      | "pending"
+      | "denied"
+      | "cause"
+      | "display"
+      | "timeout"
+      | "lost";
     description: string;
   }> | null;
   grant: "none" | "asking" | "connecting";
@@ -232,13 +249,15 @@ function failed(
         ? "display"
         : isTerminalTimeout(cause)
           ? "timeout"
-          : isComputerUnreachable(cause)
-            ? "unreachable"
-            : isComputerAccessPending(cause)
-              ? "pending"
-              : isComputerDenied(cause)
-                ? "denied"
-                : "cause",
+          : isConnectionLost(cause)
+            ? "lost"
+            : isComputerUnreachable(cause)
+              ? "unreachable"
+              : isComputerAccessPending(cause)
+                ? "pending"
+                : isComputerDenied(cause)
+                  ? "denied"
+                  : "cause",
       description: asSentence(failureReason(cause)),
     },
   };
@@ -285,6 +304,7 @@ function transition(
             denied: null,
             cause: null,
             timedOut: state.failure?.kind === "timeout",
+            lost: state.failure?.kind === "lost",
             attempts: state.attempts,
             retrying: false,
           }).autoRetry)
@@ -376,6 +396,7 @@ function view(
     unreachable: state.failure?.kind === "unreachable",
     pending: state.failure?.kind === "pending",
     timedOut: state.failure?.kind === "timeout",
+    lost: state.failure?.kind === "lost",
     attempts: state.attempts,
     retrying,
     cause: state.failure?.description ?? null,
@@ -389,7 +410,12 @@ function view(
     phase: state.phase,
     failure,
     retrying,
-    retryLabel: state.failure?.kind === "timeout" ? "Retry" : "Try again",
+    retryLabel:
+      state.failure?.kind === "timeout"
+        ? "Retry"
+        : state.failure?.kind === "lost"
+          ? "Reconnect"
+          : "Try again",
     denied,
     connection: connection(state),
     showMessage: (state.phase === "failed" || retrying) && !options.covered,

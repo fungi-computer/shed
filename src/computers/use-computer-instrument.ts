@@ -18,6 +18,7 @@ import {
 } from "@fungi.computer/agar/query";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  clearComputerUnreachable,
   reportCatchFailure,
   reportCaughtError,
   startFailureReason,
@@ -32,6 +33,7 @@ import { useReportFailureOnce } from "../use-failure-once.js";
 /** The header's cost today moves slowly; the open Usage tab reads twice as often. */
 const FACTS_POLL_MS = 60_000;
 const USAGE_POLL_MS = 30_000;
+const internetFailure = "Could not change internet access";
 
 /**
  * What the page says while a Wake is in flight and after one failed: the
@@ -160,8 +162,12 @@ export function useComputerInstrument(app: QueryApp | null, visible: boolean) {
       if (!app) throw new Error("No App connection");
       return setInstrumentInternetAccess(app.capabilities, enabled);
     },
+    // A second try says its refusal again, also after the notice was closed.
+    onMutate: () => {
+      clearComputerUnreachable(internetFailure);
+    },
     onError: (cause) => {
-      reportCatchFailure("Could not change internet access", cause);
+      reportCatchFailure(internetFailure, cause);
     },
     onSettled: () => client.invalidateQueries({ queryKey, exact: true }),
   });

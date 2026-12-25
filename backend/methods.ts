@@ -130,6 +130,7 @@ async function readLogWindow(
 }
 
 export const appBackend = defineAppBackend<ShedMethodContext>({
+  app: "shed",
   gills: [processesGill],
   methods: {
     expose: defineAppMethod({

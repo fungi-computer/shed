@@ -42,12 +42,22 @@ export type Showcase = {
   computer: string;
   team: string;
   outputs: Readonly<Record<string, string>>;
+  /** Recorded PTY bytes for a README scene, delivered through the normal stream. */
+  initialCommands?: readonly string[];
 };
-type ShowcaseNames = Partial<Pick<Showcase, "computer" | "team">>;
+type ShowcaseNames = Partial<Showcase>;
 
 /** A local stream for visual review. It echoes input; it never executes commands. */
 function previewTerminal(names: ShowcaseNames = {}) {
   const encoder = new TextEncoder();
+  const transcript = names.initialCommands
+    ?.map((command) => {
+      const output = names.outputs?.[command];
+      if (output === undefined)
+        throw new Error(`Missing recorded output for ${command}`);
+      return `$ ${command}\r\n${output.replaceAll("\n", "\r\n")}`;
+    })
+    .join("");
   let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
   let closed = false;
   const output = new ReadableStream<Uint8Array>({
@@ -55,8 +65,14 @@ function previewTerminal(names: ShowcaseNames = {}) {
       controller = next;
       next.enqueue(
         encoder.encode(
-          "Shed visual preview — local terminal fixture\r\n" +
-            "No Computer commands run from this page.\r\n\r\n$ ",
+          (names.computer
+            ? ""
+            : "Shed visual preview — local terminal fixture\r\n" +
+              "No Computer commands run from this page.\r\n\r\n") +
+            (transcript ?? "") +
+            "$ " +
+            // Recorded scenes hide the terminal cursor, as capture hides the browser caret.
+            (names.initialCommands?.length ? "\x1b[?25l" : ""),
         ),
       );
     },
@@ -275,6 +291,7 @@ export function createShedFixture({
 export const fernwoodShowcase: Showcase = {
   computer: "fernwood-studio",
   team: "Fernwood Garden Co.",
+  initialCommands: ["ls", "cat package.json | jq .scripts", "rg notes src"],
   outputs: {
     ls: "README.md\nnode_modules\npackage.json\nsrc\nvite.config.ts\n",
     "cat package.json | jq .scripts":

@@ -417,7 +417,7 @@ export function createShedRuns(sql: ShedSql) {
     )
       throw new AppMethodRefusal(
         "conflict",
-        "Run identity conflicts with its original command, Git scope, Computer or restarted process",
+        "This run was already started with a different command, folder or Computer. Start a new run.",
       );
   }
   async function claim(
@@ -477,7 +477,9 @@ export function createShedRuns(sql: ShedSql) {
         }
         const process = computerProcessSchema.parse(reply);
         if (process.port !== (input.port ?? null))
-          throw new Error("Run identity conflicts with its declared port");
+          throw new Error(
+            "This run was already started with a different port. Start a new run.",
+          );
         return observe(requestKey, process, logPath);
       } finally {
         starting.delete(requestKey);
@@ -494,7 +496,7 @@ export function createShedRuns(sql: ShedSql) {
           if (activePort !== (input.port ?? null))
             throw new AppMethodRefusal(
               "conflict",
-              "Run identity conflicts with its declared port",
+              "This run was already started with a different port. Start a new run.",
             );
           return pending(5000);
         }
@@ -518,7 +520,7 @@ export function createShedRuns(sql: ShedSql) {
       if (process.port !== (input.port ?? null))
         throw new AppMethodRefusal(
           "conflict",
-          "Run identity conflicts with its declared port",
+          "This run was already started with a different port. Start a new run.",
         );
       return observe(requestKey, process, prior.logPath);
     }

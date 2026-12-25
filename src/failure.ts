@@ -126,6 +126,17 @@ function computerState(cause: unknown): ComputerState | null {
     : null;
 }
 
+const lostConnectionSchema = Schema.Struct({
+  name: Schema.Literal("AppError"),
+  code: Schema.Literal("DISCONNECTED"),
+  retryable: Schema.Literal(true),
+});
+
+/** The host lost its connection to the Computer and will not retry by itself. */
+export function isConnectionLost(cause: unknown): boolean {
+  return Schema.is(lostConnectionSchema)(cause);
+}
+
 /** This window's access to the Computer is missing or was revoked. */
 export function isComputerDenied(cause: unknown): boolean {
   return Option.isSome(Schema.decodeUnknownOption(accessFailureSchema)(cause));

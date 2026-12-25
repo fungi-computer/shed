@@ -79,6 +79,13 @@ export class LightController {
     this.#publish();
   }
 
+  /** Come back to a shell already in use: its own screen, not a new prompt. */
+  resume(): void {
+    this.#mode = "full";
+    this.#discipline.resumeFull();
+    this.#publish();
+  }
+
   /** The surface was rebuilt and replayed its committed output: prompt again. */
   repaint(columns: number): void {
     this.#discipline.setColumns(columns);

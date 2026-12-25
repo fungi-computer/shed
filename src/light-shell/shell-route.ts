@@ -7,12 +7,49 @@ export type ShellRoute =
   | Readonly<{ where: "full"; reason: string }>
   | Readonly<{ where: "invalid"; message: string }>;
 
-// These optional groups are intentionally absent from the Worker shell.
-const deferredGroups = new Set(["sqlite3", "html-to-markdown"]);
+// A light command runs once, without a terminal: it shows nothing until it
+// ends, cannot be stopped, and has a time limit. So only commands that just
+// read and then end stay light. Everything else (programs, writes, loops,
+// `cd`) runs in the full shell, where it runs until it ends or you stop it.
 const lightShellCommands: readonly string[] = [
-  ...getCommandNames().filter((name) => !deferredGroups.has(name)),
-  "cd",
-  "export",
+  "base64",
+  "basename",
+  "cat",
+  "column",
+  "comm",
+  "cut",
+  "diff",
+  "dirname",
+  "du",
+  "echo",
+  "egrep",
+  "false",
+  "fgrep",
+  "file",
+  "grep",
+  "head",
+  "jq",
+  "ls",
+  "md5sum",
+  "nl",
+  "od",
+  "paste",
+  "printf",
+  "pwd",
+  "readlink",
+  "rev",
+  "rg",
+  "sha1sum",
+  "sha256sum",
+  "stat",
+  "strings",
+  "tac",
+  "test",
+  "tr",
+  "true",
+  "wc",
+  "which",
+  "whoami",
 ];
 const lightCommands = new Set(lightShellCommands);
 // Constructed lazily: a module that only needs the command set or types
@@ -58,8 +95,40 @@ function routeStatements(statements: readonly StatementNode[]): ShellRoute {
   return { where: "light" };
 }
 
+type RedirectionNode = Extract<
+  CommandNode,
+  { type: "SimpleCommand" }
+>["redirections"][number];
+
+/** Feeds a command, drops its output or joins its streams: writes no file. */
+function writesNothing({ operator, target }: RedirectionNode): boolean {
+  if (operator === "<" || operator === "<<<" || operator.startsWith("<<"))
+    return true;
+  if (target.type !== "Word") return false;
+  const word = literalWord(target.parts);
+  return (
+    word === "/dev/null" ||
+    (operator === ">&" && (word === "1" || word === "2"))
+  );
+}
+
 function routeCommand(command: CommandNode): ShellRoute {
+  // A loop may never end, and a function or a group is only as short as its body.
+  if (command.type !== "SimpleCommand")
+    return { where: "full", reason: "shell expression" };
+  const name = command.name === null ? null : literalWord(command.name.parts);
+  // A name that is expanded, or a bare assignment, cannot be judged here.
+  if (name === null) return { where: "full", reason: "shell expression" };
+  if (!lightCommands.has(name)) return { where: "full", reason: name };
+  // `rg --pre` runs another program on every file.
+  if (
+    name === "rg" &&
+    command.args.some((arg) => literalWord(arg.parts)?.startsWith("--pre"))
+  )
+    return { where: "full", reason: name };
   for (const redirection of command.redirections) {
+    if (!writesNothing(redirection))
+      return { where: "full", reason: "writes a file" };
     if (redirection.target.type === "HereDoc" && redirection.target.quoted)
       continue;
     const word =
@@ -69,57 +138,18 @@ function routeCommand(command: CommandNode): ShellRoute {
     const route = routeWord(word.parts);
     if (route.where !== "light") return route;
   }
-  if (command.type === "SimpleCommand") {
-    const name = command.name === null ? null : literalWord(command.name.parts);
-    if (name !== null && !lightCommands.has(name))
-      return { where: "full", reason: name };
-    const words = [
-      ...(command.name === null ? [] : [command.name]),
-      ...command.args,
-      ...command.assignments.flatMap((assignment) => [
-        ...(assignment.value === null ? [] : [assignment.value]),
-        ...(assignment.array ?? []),
-      ]),
-    ];
-    for (const word of words) {
-      const route = routeWord(word.parts);
-      if (route.where !== "light") return route;
-    }
-    return { where: "light" };
-  }
-  if (command.type === "If") {
-    for (const clause of command.clauses) {
-      const route = routeStatements([...clause.condition, ...clause.body]);
-      if (route.where !== "light") return route;
-    }
-    return routeStatements(command.elseBody ?? []);
-  }
-  if (command.type === "While" || command.type === "Until")
-    return routeStatements([...command.condition, ...command.body]);
-  if (command.type === "Subshell" || command.type === "Group")
-    return routeStatements(command.body);
-  if (command.type === "FunctionDef") return routeCommand(command.body);
-  if (command.type === "For") {
-    for (const word of command.words ?? []) {
-      const route = routeWord(word.parts);
-      if (route.where !== "light") return route;
-    }
-    return routeStatements(command.body);
-  }
-  if (command.type === "Case") {
-    const route = routeWord(command.word.parts);
+  const words = [
+    ...command.args,
+    ...command.assignments.flatMap((assignment) => [
+      ...(assignment.value === null ? [] : [assignment.value]),
+      ...(assignment.array ?? []),
+    ]),
+  ];
+  for (const word of words) {
+    const route = routeWord(word.parts);
     if (route.where !== "light") return route;
-    for (const item of command.items) {
-      for (const pattern of item.patterns) {
-        const route = routeWord(pattern.parts);
-        if (route.where !== "light") return route;
-      }
-      const route = routeStatements(item.body);
-      if (route.where !== "light") return route;
-    }
-    return { where: "light" };
   }
-  return { where: "full", reason: "shell expression" };
+  return { where: "light" };
 }
 
 function routeWord(parts: WordNode["parts"]): ShellRoute {
@@ -235,11 +265,16 @@ export type CommandCompletion = Readonly<{
   name: string;
   where: "light" | "full";
 }>;
+// These optional groups are intentionally absent from the Worker shell.
+const deferredGroups = new Set(["sqlite3", "html-to-markdown"]);
 const fullCompletionCommands = [
+  ...getCommandNames().filter((name) => !deferredGroups.has(name)),
   "bun",
   "cargo",
+  "cd",
   "curl",
   "docker",
+  "export",
   "git",
   "go",
   "make",
@@ -300,45 +335,6 @@ export function completeShellCommand(
       name,
       where: lightCommands.has(name) ? "light" : "full",
     }));
-}
-
-/**
- * `cd`/`export` route light (they need no external program), but the exec
- * primitive behind a light command has no state event yet: each run is its
- * own process, so a bare `cd`/`export` would report success and change
- * nothing the next command sees. True only for a line that is exactly one
- * such invocation, so the caller can refuse it honestly instead of faking a
- * result; a `cd`/`export` combined with other work is not detected here and
- * still runs, silently without the navigation/export effect, as today.
- */
-export function bareNavigationCommand(
-  source: string,
-): Readonly<{ name: "cd" | "export" }> | null {
-  const parsed = parseShell(source);
-  if (parsed.kind === "invalid") return null;
-  const statement = parsed.ast.statements.at(0);
-  if (
-    statement === undefined ||
-    parsed.ast.statements.length !== 1 ||
-    statement.background ||
-    statement.deferredError ||
-    statement.pipelines.length !== 1
-  )
-    return null;
-  const pipeline = statement.pipelines.at(0);
-  if (pipeline === undefined) return null;
-  const command = pipeline.commands.at(0);
-  if (
-    command === undefined ||
-    pipeline.commands.length !== 1 ||
-    pipeline.negated ||
-    pipeline.timed ||
-    command.type !== "SimpleCommand" ||
-    command.redirections.length !== 0
-  )
-    return null;
-  const name = command.name === null ? null : literalWord(command.name.parts);
-  return name === "cd" || name === "export" ? { name } : null;
 }
 
 const promptControlSchema = z.enum(["ordinary", "full", "light", "exit"]);

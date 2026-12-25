@@ -43,6 +43,14 @@ export type ComputerPageProps = {
   facts: readonly { label: string; value: string }[];
   cost?: string | null | undefined;
   uptime?: number | null | undefined;
+  /** Present while this window keeps a billed Computer awake. */
+  openCost?:
+    | Readonly<{
+        hourly: string;
+        stopping: boolean;
+        stop: (() => void) | undefined;
+      }>
+    | undefined;
   power?:
     | Readonly<{
         on: boolean;
@@ -90,6 +98,7 @@ export function ComputerPage({
   facts,
   cost,
   uptime,
+  openCost,
   power,
   asleep,
   action,
@@ -273,14 +282,34 @@ export function ComputerPage({
       if (entry && !entry.command.disabled) entry.run();
     },
   });
-  const readouts: AppStatusItem[] = [
-    { id: "cost", kind: "text", text: cost ?? "—" },
-    {
-      id: "uptime",
-      kind: "text",
-      text: uptime == null ? "up —" : `up ${formatDuration(uptime)}`,
-    },
-  ];
+  const readouts: AppStatusItem[] = [];
+  if (openCost)
+    readouts.push(
+      {
+        id: "open-cost",
+        kind: "text",
+        // A narrow bar would cut the longer line off before the price.
+        text: narrow
+          ? `Running · ${openCost.hourly}`
+          : `Running · ${openCost.hourly} while Shed is open`,
+      },
+      {
+        id: "open-stop",
+        kind: "button",
+        text: "Stop",
+        disabled: openCost.stopping,
+      },
+    );
+  // A narrow bar shrinks every readout together, which would cut the price off.
+  if (!(openCost && narrow))
+    readouts.push(
+      { id: "cost", kind: "text", text: cost ?? "—" },
+      {
+        id: "uptime",
+        kind: "text",
+        text: uptime == null ? "up —" : `up ${formatDuration(uptime)}`,
+      },
+    );
   if (desktopTerminal)
     readouts.push(
       asleep
@@ -298,6 +327,10 @@ export function ComputerPage({
           },
     );
   useWindowStatus(app, readouts, ({ itemId }) => {
+    if (itemId === "open-stop") {
+      openCost?.stop?.();
+      return true;
+    }
     if (itemId !== "terminal" || !drawer) return false;
     toggleDrawer();
     return true;
