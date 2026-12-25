@@ -1,12 +1,14 @@
 import { AppError, type CapabilityDirectory } from "@fungi.computer/agar";
 import { appMethods } from "@fungi.computer/agar/backend";
-import { bareNavigationCommand } from "./shell-route.js";
 import { ComputerDeclined } from "../failure.js";
 import {
   runCommandInputSchema,
   runCommandResultSchema,
 } from "./run-command-contract.js";
-import { maximumCommandCharacters } from "@fungi.computer/computer-contract";
+import {
+  appComputerExecutionBudget,
+  maximumCommandCharacters,
+} from "@fungi.computer/computer-contract";
 
 export type LightRunInput = Readonly<{
   command: string;
@@ -45,19 +47,6 @@ export async function runLightCommand(
   input: LightRunInput,
   signal: AbortSignal,
 ): Promise<LightRunResult> {
-  // The exec primitive has no state event yet (slice S1 of the light shell
-  // proposal): each light run is its own process, so a bare `cd`/`export`
-  // would otherwise report success and persist nothing. Refuse it honestly
-  // instead of faking a result.
-  const bare = bareNavigationCommand(input.command);
-  if (bare)
-    return {
-      stdout: "",
-      stderr: `light: ${bare.name} does not persist here yet; run \`full ${input.command}\` instead.\n`,
-      exitCode: 1,
-      cwd: input.cwd,
-      env: input.env,
-    };
   if (!capabilities.has(appMethods))
     throw new AppError("Computer execution is not available", {
       code: "CAPABILITY_DENIED",
@@ -66,6 +55,8 @@ export async function runLightCommand(
   const request = runCommandInputSchema.parse({
     command: lightScript(input.command),
     cwd: input.cwd,
+    // The longest one call may wait. Without it the command gets ten seconds.
+    timeoutMs: appComputerExecutionBudget.maximumTimeMs,
   });
   const raw = await capabilities
     .require(appMethods)
@@ -77,13 +68,23 @@ export async function runLightCommand(
       code: "DISCONNECTED",
       retryable: true,
     });
+  const limit = `${String(appComputerExecutionBudget.maximumTimeMs / 1_000)} seconds`;
+  const runInFull = `Run \`full ${input.command}\` to let it run until it ends.`;
+  if ("error" in result && result.error === "timeout")
+    return {
+      stdout: "",
+      stderr: `light: no answer in ${limit}, the longest a light command can take; it may still be running. ${runInFull}\n`,
+      exitCode: -1,
+      cwd: input.cwd,
+      env: input.env,
+    };
   if ("error" in result) throw new ComputerDeclined(result);
   return {
     stdout: result.stdout,
     stderr:
       result.message === undefined
         ? result.stderr
-        : `${result.stderr}light: the command ran too long and was stopped; run \`full ${input.command}\` for longer work.\n`,
+        : `${result.stderr}light: stopped after ${limit}, the longest a light command can run. ${runInFull}\n`,
     exitCode: result.exitCode,
     cwd: input.cwd,
     env: input.env,

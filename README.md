@@ -12,8 +12,8 @@ and preview the web server you just started, without leaving the desktop.
   such as `npm` or an interactive program, opens the full terminal in its place.
 - **See what is running.** **Processes** lists what runs, what has exited and
   what is uncertain, and lets you stop one.
-- **Preview your dev server.** Expose a port under **Ports** and watch the page
-  beside the terminal.
+- **Preview your dev server.** Expose a port under **Ports** and open the page
+  in its own tab.
 - **Always the same workspace.** The Computer keeps your files; its container
   can stop and running a command starts it again.
 - **Yours to change.** Fork Shed, edit it and install your version beside the
@@ -22,48 +22,51 @@ and preview the web server you just started, without leaving the desktop.
 ## Quick start
 
 Shed is one of the starter Apps of
-[Oyster](https://github.com/fungi-computer/oyster), the open App host that runs
-on your own Cloudflare account. On Oyster, the Computer is a Linux workspace in
-a Cloudflare Container; Shed runs commands there, not on your laptop.
+[Oyster](https://github.com/fungi-computer/oyster), the open-source App host you
+run yourself. To try it on your own machine you need Node 24.2 or newer and Git:
 
-Run this against a deployed Oyster (see the
-[Oyster quick start](https://github.com/fungi-computer/oyster#deploy-to-cloudflare)):
+```sh
+npx @fungi.computer/oyster try
+```
+
+Open the sign-in link it prints. The desktop opens first; Shed appears in the
+launcher once it has built. Shed runs commands in the trial's `computer/`
+folder, if the local Computer can start.
+
+On an Oyster deployed to your Cloudflare account (see
+[Deploy to Cloudflare](https://github.com/fungi-computer/oyster#deploy-to-cloudflare)):
 
 ```sh
 export OYSTER_URL=https://oyster.<your-subdomain>.workers.dev
 export OYSTER_OWNER_KEY=<your owner key>
-npx oyster install-apps
+npx @fungi.computer/oyster install-apps
 ```
 
-Sign in at `$OYSTER_URL/login` with the owner key and open Shed from the
-Tourtois desktop. To look around first, run the real UI with sample data from a
-Fungi monorepo checkout with dependencies installed:
-
-```sh
-pnpm workbench:prepare
-pnpm exec ladle serve --port 61983
-```
-
-Then open
-<http://localhost:61983/?story=shed--computer-page&mode=preview&theme=light>.
-This is sample data (a local Computer fixture with canned output), not a live
-Oyster.
+It builds the starter Apps (Tourtois, Bonsai, Shed, Inkcap, Trellis, Prints,
+Grove and Settings), shows the permissions they ask for and installs them when
+you confirm. Sign in at `$OYSTER_URL/login` with the owner key and open Shed
+from the launcher.
 
 ## Common tasks
 
-- Type commands at an instant light prompt (`ls`, `rg TODO`, `jq . package.json`
-  and the like). A command that needs a real Linux process, such as `npm`,
-  `node` or an interactive program, opens the full terminal in its place.
+- Type commands at an instant light prompt. Commands that only read (`ls`,
+  `rg TODO`, `jq . package.json` and the like) answer there, within 90 seconds.
+  Everything else, such as `npm`, `bash install.sh`, `rm` or `cd`, opens the
+  full terminal in its place and runs until it ends or you press Ctrl+C.
+- Reload the page, or close and reopen Shed in the same tab, and you are back in
+  the same shell. What was running there keeps running while the Computer does.
 - Search and recall your last 500 prompt commands while Shed is open.
 - Open **Processes** to see what is running, what has exited and what is
   uncertain, and stop a running process.
-- Open **Ports**, expose the port your dev server listens on, and preview it
-  beside the terminal.
+- Open **Ports**, expose the port your dev server listens on, and open its
+  preview in a new tab.
 - Open **Access** to see which Computer permissions Shed holds.
 
 The Computer is always there as a durable workspace. Its container may be
 stopped; running a command starts it again. Processes end when the container
 stops and do not come back when it starts. Closing Shed does not stop a process.
+While Shed is open, its terminal keeps the Computer awake; the status bar shows
+the hourly price and **Stop**.
 
 <img alt="Shed on a phone in the light theme: the light shell prompt in /workspace with the footer controls below" src="docs/media/terminal-phone.png" width="300">
 
@@ -83,7 +86,7 @@ run:
 ```sh
 export OYSTER_URL=https://oyster.<your-subdomain>.workers.dev
 export OYSTER_OWNER_KEY=<your owner key>
-npx oyster install-apps
+npx @fungi.computer/oyster install-apps
 ```
 
 The installer clones this repository and the six others, seeds each on your
@@ -117,14 +120,14 @@ the running Shed, or at a new id to keep both.
 
 To work from GitHub instead, fork this repository and point the installer at
 your forks with `--repositories <base URL>` and `--ref <branch or tag>`. The
-installer reads all seven starter Apps from that base, so fork them under one
-account.
+installer reads every starter App from that base, so fork them all under one
+account. The Settings App's repository is called `terrarium`.
 
 ### Agent tools
 
 Agents call Shed through Oyster's MCP endpoint, or at
 `POST $OYSTER_URL/apps/shed/methods/<name>` with a key; see
-[Git, keys and MCP](https://github.com/fungi-computer/oyster#git-keys-and-mcp).
+[Git, keys and MCP](https://github.com/fungi-computer/oyster#connect-your-agents).
 
 | Method                                    | What it does                                                                                                                                                                                                                                                                   |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -170,15 +173,23 @@ pnpm test
 [src/shed-app.tsx](src/shed-app.tsx) owns the selected Computer, permissions and
 the process and port lists. [src/light-shell/](src/light-shell/) is the light
 prompt, [src/terminal-panel.tsx](src/terminal-panel.tsx) the full terminal, and
-[src/shed-trays.tsx](src/shed-trays.tsx) the Ports and Processes trays. The
-agent tools are in [backend/methods.ts](backend/methods.ts), and
-[package.json](package.json) declares the permissions the App asks for.
+[src/computers/ports-tab.tsx](src/computers/ports-tab.tsx) and
+[src/computers/processes-tab.tsx](src/computers/processes-tab.tsx) the Ports and
+Processes tabs. The agent tools are in [backend/methods.ts](backend/methods.ts),
+and [package.json](package.json) declares the permissions the App asks for.
 
-### License
+### For maintainers
 
-MIT. See [LICENSE](LICENSE).
+#### Port previews that are off
 
-### Local film replay
+When previews are off, Shed shows the Oyster owner a plain title, one sentence
+naming the setting to change, and a "Set up previews" action that opens
+[port preview setup](https://docs.fungi.computer/guides/run-your-own-oyster/#port-previews).
+Other callers see “Previews are off here”. Preview and Ports render the same
+Caps `list` EmptyState; neither infers ownership from the Computer or a browser
+URL.
+
+#### Local film replay
 
 `TerminalPanel` optionally accepts `onTerminalReady(handle)` after Ghostty and
 its font metrics are ready. The typed `TerminalFilmHandle` exposes `write`,
@@ -190,14 +201,7 @@ stay owned by Shed. Replay callers should reset, resize, write their frame, then
 await `paint()`; a native write callback alone is not a canvas completion
 signal.
 
-When previews are off, Shed shows the Oyster owner a plain title, one sentence
-naming the setting to change, and a "Set up previews" action that opens
-[port preview setup](https://docs.fungi.computer/guides/run-your-own-oyster/#port-previews).
-Other callers see “Previews are off here”. Preview and Ports render the same
-Caps `list` EmptyState; neither infers ownership from the Computer or a browser
-URL.
-
-## Computer session ownership
+#### Computer session ownership
 
 `src/computers/session-machine.ts` owns terminal admission, status changes,
 retry timing, permission-delivery recovery and failure presentation. React
@@ -214,8 +218,11 @@ are separate failures, not competing places to show one cause.
 `pnpm run test:merge` runs the real Hub-host consumer and the Ghostty/session
 browser proofs, including an OS PTY provided by `script(1)`. It requires the
 ordinary Linux PTY utility, not Docker or a shared temporary project directory.
-The session-model tests run with `test:unit`. These state and recovery proofs
-are no longer nightly-only.
+The session-model tests run with `test:unit`.
+
+### License
+
+MIT. See [LICENSE](LICENSE).
 
 ## This repository
 

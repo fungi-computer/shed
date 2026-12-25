@@ -336,7 +336,7 @@ export function CommandRunner({
                         variant="ghost"
                         type="button"
                         aria-label={`Stop ${process.command}`}
-                        disabled={stopping}
+                        loading={stopping}
                         onClick={() => {
                           void stop(process.id);
                         }}
@@ -345,9 +345,7 @@ export function CommandRunner({
                           className="size-3 sm:hidden"
                           aria-hidden="true"
                         />
-                        <span className="hidden sm:inline">
-                          {stopping ? "Stopping…" : "Stop"}
-                        </span>
+                        <span className="hidden sm:inline">Stop</span>
                       </Button>
                     ) : null}
                     {output ? (

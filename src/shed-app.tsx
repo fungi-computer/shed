@@ -404,7 +404,7 @@ function ShedWorkspace({
 
 const backendLabels = {
   "on-box-vm": "Fungi server",
-  "platform-container": "Cloud container",
+  "platform-container": "Cloud",
   local: "This machine",
 } satisfies Record<
   ComputerInstrumentSnapshot["backends"][number]["kind"],
@@ -415,7 +415,7 @@ const sizeLabels = {
   small: "Small",
   default: "Default",
   large: "Large",
-  "standard-4": "Standard 4",
+  "standard-4": "Standard",
 } satisfies Record<
   NonNullable<ComputerInstrumentSnapshot["size"]>["id"],
   string
@@ -426,6 +426,8 @@ type HostFacts = Readonly<{
   price: string | null;
   /** Every rate is zero: self-hosted or local, so Fungi bills nothing. */
   unbilled: boolean;
+  /** What an hour awake costs on the hosted backend; null when nothing. */
+  hourly: string | null;
 }>;
 
 /**
@@ -442,6 +444,9 @@ function hostFacts(
   const rates = snapshot?.rates ?? [];
   const unbilled =
     rates.length > 0 && rates.every((rate) => rate.hourlyCoefficient === 0);
+  const hostedRate = rates.find(
+    (rate) => rate.kind !== "local" && rate.hourlyCoefficient > 0,
+  );
   const prices = unbilled
     ? ["not billed by Fungi"]
     : rates.map((rate) =>
@@ -483,6 +488,9 @@ function hostFacts(
     facts,
     price: prices.length > 0 ? prices.join(" · ") : null,
     unbilled,
+    hourly: hostedRate
+      ? formatHourly(coefficientToUsd(hostedRate.hourlyCoefficient))
+      : null,
   };
 }
 
@@ -871,6 +879,15 @@ export function ShedWorkspaceView({
       <ComputerPage
         app={app}
         uptime={uptime}
+        openCost={
+          // An open terminal keeps the Computer awake, hidden tab or not.
+          terminal?.state === "open" &&
+          runtime?.state === "running" &&
+          power?.on &&
+          host.hourly !== null
+            ? { hourly: host.hourly, stopping: power.pending, stop: stop?.run }
+            : undefined
+        }
         computerId={computerId}
         name={name}
         runtime={runtime}

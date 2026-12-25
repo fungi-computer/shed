@@ -1,4 +1,3 @@
-import { LONG, nanoid } from "@fungi.computer/cairn";
 import { KeycapButton } from "@fungi.computer/caps/components/keycap";
 import { toast } from "@fungi.computer/caps/components/toaster";
 import {
@@ -46,6 +45,9 @@ type TerminalSession = Awaited<ReturnType<typeof openComputerTerminal>>;
 type TerminalSize = Readonly<{ cols: number; rows: number }>;
 const MAX_THEME_REPLAY_BYTES = 4 * 1024 * 1024;
 const TERMINAL_FONT_SIZE = 13;
+// One shell per Computer for this window. The host remembers it for the browser
+// tab, so a reload or a reopened window comes back to the same shell.
+const SHELL_PANE = "shed";
 
 export type TerminalStatus = Readonly<{
   name: string | null;
@@ -133,7 +135,6 @@ export function TerminalPanel({
     null,
   );
   const sessionRef = useRef<TerminalSession | null>(null);
-  const [sessionKey] = useState(() => nanoid(LONG));
   const [terminalReady, setTerminalReady] = useState(false);
   const [sessionState, send] = useReducer(
     computerSession.step,
@@ -478,7 +479,10 @@ export function TerminalPanel({
         if (!alive) return;
         let activeTheme = getTheme(themeRoot) ?? "mocha";
         const createTerminal = (themeName: string, size?: TerminalSize) => {
-          terminalRef.current?.dispose();
+          const replaced = terminalRef.current;
+          const inUse =
+            document.hasFocus() && host.contains(document.activeElement);
+          replaced?.dispose();
           host.replaceChildren();
           // Ghostty fills whole cells. Match the Screen behind it so the
           // leftover fraction of a cell never looks like an extra right inset.
@@ -500,7 +504,13 @@ export function TerminalPanel({
             ...size,
           });
           terminalRef.current = terminal;
+          // Ghostty's open() calls focus(), which focuses at once and again on a
+          // timer. A replacement for a terminal nobody was typing in opens
+          // without it, so it leaves the keyboard in the window in use.
+          const keepsFocusAway = replaced !== null && !inUse;
+          if (keepsFocusAway) terminal.focus = () => undefined;
           terminal.open(host);
+          if (keepsFocusAway) Reflect.deleteProperty(terminal, "focus");
           const fit = new FitAddon();
           terminal.loadAddon(fit);
           fitRef.current = fit;
@@ -637,7 +647,7 @@ export function TerminalPanel({
           cols: Math.max(2, terminal.cols),
           rows: Math.max(2, terminal.rows),
         },
-        { signal: controller.signal, session: sessionKey },
+        { signal: controller.signal, session: SHELL_PANE },
       );
       if (!alive) {
         await opened.close();
@@ -787,10 +797,19 @@ export function TerminalPanel({
             },
           };
           lightInputRef.current = lightInput;
-          created.start();
+          // A shell already in use replays its own screen; show that instead.
+          if (opened.information.resumed) created.resume();
+          else created.start();
         }
         setComputerName(opened.information.computerName);
         setInformation(opened.information);
+        if (opened.information.resumed)
+          toast.info(
+            opened.information.resumed.running
+              ? "Your shell kept running while you were away."
+              : "You're back in the same shell.",
+            { id: "shell-resumed" },
+          );
         const activeReader = attach(opened);
         send({ type: "opened", revision });
         await pump(opened, activeReader);
@@ -829,7 +848,6 @@ export function TerminalPanel({
     terminalReady,
     writeOutput,
     sessionComputerId,
-    sessionKey,
   ]);
 
   useEffect(() => {
@@ -1015,7 +1033,7 @@ export function TerminalPanel({
                                 setSetupWaiting(false);
                                 if (outcome === "unavailable")
                                   toast.info(
-                                    "Open System Settings → Computers from the desktop menu.",
+                                    "Open Settings → Computers from the desktop menu.",
                                   );
                               },
                               (cause: unknown) => {

@@ -1,5 +1,55 @@
 # @fungi.computer/shed
 
+## 0.20.0
+
+### Minor Changes
+
+- Changes since 0.19.1:
+
+  - fix(shed): say why an open terminal ended
+  - fix(apps): say what happened when an App refuses
+  - fix(hub): plain words for failures and styled pages where a person lands
+  - fix(readmes): name the starter Apps instead of counting seven
+  - fix(errors): say why a failure happened and whether it was charged
+  - fix(shed): keep the price readable on a narrow screen
+  - fix(apps): say what a new person reads in plain words
+  - fix(hub): open a Computer's port preview in its own tab
+  - fix(computer): keep each App's shell its own and say how to free a full
+    Computer
+  - fix(shed): run your commands until they end and show what an open tab costs
+  - fix(readmes): commands that work and claims that are true
+  - fix(hub): settle the Manage Computers checks and regenerate the docs
+  - fix(shed): skip the focus ghostty repeats on a timer
+  - fix(caps): keep buttons and loading screens the same size while they work
+  - fix(shed): ask for Manage Computers before changing a Computer's internet
+  - fix(shed): leave the keyboard where the person works
+  - fix(shed): point the README at the current tab files
+  - fix(apps): use one plain name for things in buttons, menus and hints
+  - fix(workbench): declare bonsai readme dependency
+  - fix(workbench): qualify terminal scene callback
+  - feat(workbench): make readme screenshots repeatable
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.5.2
+  - @fungi.computer/agar@0.52.0
+  - @fungi.computer/braid@0.10.1
+  - @fungi.computer/cairn@0.1.3
+  - @fungi.computer/caps@0.28.0
+  - @fungi.computer/computer-contract@0.7.2
+  - @fungi.computer/sigils@0.5.0
+  - @fungi.computer/stipe@0.1.6
+  - @fungi.computer/whistle@0.7.1
+
 ## 0.19.1
 
 ### Patch Changes

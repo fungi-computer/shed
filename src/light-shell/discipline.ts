@@ -136,6 +136,11 @@ export class LightDiscipline {
     return this.#step([committed("\r\n"), this.draw()]);
   }
 
+  /** Back in a shell already in use: the PTY owns the screen, no light prompt. */
+  resumeFull(): void {
+    this.#phase = "full";
+  }
+
   /** Leave the closed state after `exit`. */
   reopen(): Step {
     this.#phase = "idle";
@@ -301,12 +306,16 @@ export class LightDiscipline {
     this.#search = null;
     this.#completionPrefix = null;
     // A running command already committed its prompt row; ^C goes under it.
-    if (wasBusy)
+    if (wasBusy) {
+      // Nothing can cancel it on the Computer, so say so.
+      const notice =
+        "light: Ctrl+C stops waiting, not the command; it only reads, and ends on the Computer.";
       return this.#step(
-        [committed("^C\r\n"), this.draw()],
+        [committed(`^C\r\n${notice}\r\n`), this.draw()],
         { kind: "interrupt" },
-        "^C",
+        `^C\n${notice}`,
       );
+    }
     const row = this.#plainRow();
     this.#line = { text: "", cursor: 0 };
     return this.#step(
