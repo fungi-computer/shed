@@ -46,6 +46,8 @@ function failureCopy(input: {
   timedOut: boolean;
   /** The host lost the connection; only the person starts another. */
   lost: boolean;
+  /** The terminal was open when this failed, so it ended. */
+  wasOpen: boolean;
   attempts: number;
   retrying: boolean;
 }) {
@@ -57,6 +59,7 @@ function failureCopy(input: {
     pending,
     timedOut,
     lost,
+    wasOpen,
     attempts,
     retrying,
   } = input;
@@ -162,7 +165,9 @@ function failureCopy(input: {
           }
         : {
             ...none,
-            title: "Terminal could not connect",
+            title: wasOpen
+              ? "Terminal disconnected"
+              : "Terminal could not connect",
             description:
               cause ??
               "Retry the connection, or open Computer settings to check the runtime.",
@@ -187,6 +192,7 @@ export type ComputerSession = Readonly<{
       | "timeout"
       | "lost";
     description: string;
+    wasOpen: boolean;
   }> | null;
   grant: "none" | "asking" | "connecting";
   revision: number;
@@ -259,6 +265,7 @@ function failed(
                   ? "denied"
                   : "cause",
       description: asSentence(failureReason(cause)),
+      wasOpen: state.phase === "open",
     },
   };
 }
@@ -305,6 +312,7 @@ function transition(
             cause: null,
             timedOut: state.failure?.kind === "timeout",
             lost: state.failure?.kind === "lost",
+            wasOpen: state.failure?.wasOpen === true,
             attempts: state.attempts,
             retrying: false,
           }).autoRetry)
@@ -397,6 +405,7 @@ function view(
     pending: state.failure?.kind === "pending",
     timedOut: state.failure?.kind === "timeout",
     lost: state.failure?.kind === "lost",
+    wasOpen: state.failure?.wasOpen === true,
     attempts: state.attempts,
     retrying,
     cause: state.failure?.description ?? null,
