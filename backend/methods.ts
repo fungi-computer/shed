@@ -29,8 +29,11 @@ import {
   shedComputerRefusalSchema,
 } from "../src/light-shell/run-command-contract.js";
 import {
+  appApproval,
+  appPrecheckResultSchema,
   defineAppBackend,
   defineAppMethod,
+  type AppPrecheckResult,
 } from "@fungi.computer/agar/backend-definition";
 import type { WhistleJsonValue } from "@fungi.computer/whistle";
 import {
@@ -127,6 +130,40 @@ async function readLogWindow(
   )
     throw new Error("Invalid Computer log reply");
   return { reply, byteLength: decoded.success.byteLength };
+}
+
+/**
+ * The words for a card about one command. A command too long for a fact gets
+ * none, so the card shows it whole instead of a shortened one.
+ */
+function wholeCommand(summary: string, command: string): AppPrecheckResult {
+  const answer = appApproval(`${summary}.`, [
+    { label: "Command", value: command },
+  ]);
+  return answer.approval?.facts[0]?.value === command ? answer : { ok: true };
+}
+
+/** The same for a process Shed started, named by the command it recorded. */
+function recordedCommand(
+  summary: string,
+  context: ShedMethodContext,
+  processId: string,
+  caller: Readonly<{
+    computerId: string | null;
+    actor: Parameters<ShedRuns["recordById"]>[2];
+  }>,
+): AppPrecheckResult {
+  const command =
+    caller.computerId === null
+      ? null
+      : (context.runs?.commandById(
+          processId,
+          caller.computerId,
+          caller.actor,
+        ) ?? null);
+  return command === null
+    ? { ok: true }
+    : appApproval(`${summary}.`, [{ label: "Command", value: command }]);
 }
 
 export const appBackend = defineAppBackend<ShedMethodContext>({
@@ -243,7 +280,18 @@ export const appBackend = defineAppBackend<ShedMethodContext>({
         });
       },
     }),
+    checkStart: defineAppMethod({
+      description: "Say what this start does, before anyone is asked.",
+      effect: "read",
+      hidden: true,
+      requires: ["computer.execute"],
+      input: shedStartInputSchema,
+      output: appPrecheckResultSchema,
+      handler: (input) =>
+        wholeCommand("Starts a program on your Computer", input.command),
+    }),
     start: defineAppMethod({
+      precheck: "checkStart",
       description:
         "Start one process on the pinned Computer and return its process and log path without waiting for exit.",
       effect: "write",
@@ -279,7 +327,25 @@ export const appBackend = defineAppBackend<ShedMethodContext>({
         );
       },
     }),
+    checkRestart: defineAppMethod({
+      description: "Say which program this restarts, before anyone is asked.",
+      effect: "read",
+      hidden: true,
+      requires: ["computer.execute"],
+      input: processIdInputSchema.extend({
+        requestId: shedRequestIdSchema.optional(),
+      }),
+      output: appPrecheckResultSchema,
+      handler: (input, context: ShedMethodContext, caller) =>
+        recordedCommand(
+          "Stops and starts again a program on your Computer",
+          context,
+          input.id,
+          caller,
+        ),
+    }),
     restart: defineAppMethod({
+      precheck: "checkRestart",
       description:
         "Stop a process this caller started and start its recorded command, directory and port again as a new process linked to it by parentId. Send the same requestId to retry.",
       effect: "write",
@@ -318,7 +384,23 @@ export const appBackend = defineAppBackend<ShedMethodContext>({
         );
       },
     }),
+    checkStop: defineAppMethod({
+      description: "Say which program this stops, before anyone is asked.",
+      effect: "read",
+      hidden: true,
+      requires: ["computer.execute"],
+      input: processIdInputSchema,
+      output: appPrecheckResultSchema,
+      handler: (input, context: ShedMethodContext, caller) =>
+        recordedCommand(
+          "Stops a program on your Computer",
+          context,
+          input.id,
+          caller,
+        ),
+    }),
     stop: defineAppMethod({
+      precheck: "checkStop",
       description: "Signal a retained process on the pinned Computer to stop.",
       effect: "write",
       label: "Stop a process on your Computer",

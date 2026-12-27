@@ -606,6 +606,14 @@ export function createShedRuns(sql: ShedSql) {
       const row = ownedRow(processId, computerId, actor);
       return row === null ? null : recordOf(row);
     },
+    /** The command of a process this caller started, or null. */
+    commandById(
+      processId: string,
+      computerId: string,
+      actor: HostActor,
+    ): string | null {
+      return ownedRow(processId, computerId, actor)?.command ?? null;
+    },
     recordStop,
     /** A log named by the process this caller started, not by the call key. */
     logPathById(
