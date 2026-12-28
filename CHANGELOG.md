@@ -1,5 +1,13 @@
 # @fungi.computer/shed
 
+## 0.21.4
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/caps@0.28.2
+  - @fungi.computer/agar-browser@0.5.12
+
 ## 0.21.3
 
 ### Patch Changes
