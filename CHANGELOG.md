@@ -1,5 +1,23 @@
 # @fungi.computer/shed
 
+## 0.21.14
+
+### Patch Changes
+
+- Changes since 0.21.13:
+
+  - fix(shed): repeat no address or credential in a Git refusal reason
+  - fix(shed): fail a Workflow write step whose Git could not reach the
+    repository
+  - fix(shed): fail a Workflow Git step whose push was refused
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.60.0
+  - @fungi.computer/braid@0.11.0
+  - @fungi.computer/agar-browser@0.6.6
+  - @fungi.computer/computer-contract@0.7.19
+
 ## 0.21.13
 
 ### Patch Changes
