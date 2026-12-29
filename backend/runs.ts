@@ -171,6 +171,63 @@ function missingOutput(
   }
 }
 
+// Git's own lines for a refusal: a ref it would not move, and the sentence a
+// host sends a job whose access ended.
+const refusedRef =
+  /^ ! \[(?:remote )?rejected\] +(?:\S+ -> )?(\S+) \((.+)\)\s*$/mu;
+const endedAccess = /^remote: (This workflow can no longer .+?)\s*$/mu;
+
+// Git's own lines for a repository it could not finish talking to. They carry
+// URLs, so only the status is ever repeated.
+const httpStatus =
+  /^(?:fatal: unable to access .*returned error: |error: RPC failed; HTTP )(\d{3})\b/mu;
+const signInRefused =
+  /^fatal: (?:Authentication failed for |could not read (?:Username|Password) for )/mu;
+const repositoryMissing = /^fatal: repository .+ not found\s*$/mu;
+const connectionLost =
+  /^(?:fatal: unable to access |error: RPC failed; |fatal: the remote end hung up|send-pack: unexpected disconnect|fatal: Could not read from remote repository)/mu;
+
+/** Why Git did not get through to a repository, as one plain sentence. */
+function gitFailure(stderr: string): string | null {
+  const status = httpStatus.exec(stderr)?.[1];
+  const reason =
+    status !== undefined
+      ? `the repository's server answered HTTP ${status}`
+      : signInRefused.test(stderr)
+        ? "the repository refused the sign-in"
+        : repositoryMissing.test(stderr)
+          ? "the repository was not found"
+          : connectionLost.test(stderr)
+            ? "the connection to the repository failed"
+            : null;
+  return reason === null
+    ? null
+    : `Git failed: ${reason}. Commits this step made may not have been pushed, so check the branch before running it again.`;
+}
+
+/** A job prints what it likes, so no address or credential is repeated. */
+const withoutSecrets = (said: string) =>
+  said
+    .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s'"()<>]+/giu, "[address]")
+    .replace(/[^\s'"()<>]+@[^\s'"()<>]+/gu, "[address]")
+    .replace(/\b(Bearer|Basic|token)[ :=]+\S+/giu, "$1 [redacted]")
+    .replace(/\bwgp\.\S+/gu, "[redacted]")
+    .slice(0, 400);
+
+/** Why Git was refused, in the words the job itself was answered; else null. */
+function gitRefusal(stdout: string, stderr: string): string | null {
+  for (const said of [stderr, stdout]) {
+    const ref = refusedRef.exec(said);
+    if (ref?.[1] !== undefined && ref[2] !== undefined)
+      return withoutSecrets(
+        `Git refused the push to ${ref[1]}: ${ref[2].replace(/\.$/u, "")}.`,
+      );
+    const ended = endedAccess.exec(said)?.[1];
+    if (ended !== undefined) return withoutSecrets(ended);
+  }
+  return null;
+}
+
 /**
  * One bounded exec. A Workflow step's admitted `gitAccess` is identity only:
  * the trusted host supplies `$FUNGI_GIT_REMOTE` and its credentials after
@@ -211,6 +268,16 @@ export async function runShedCommand(
     };
   }
   const { stdout, stderr, exitCode, truncated } = reply.output;
+  // A Git step the host refused, or that could not reach its repository, has
+  // not done its work: its run fails and says why, where any other exit code
+  // stays a result the next step reads.
+  if (caller.workflowStep && input.gitAccess !== undefined && exitCode !== 0) {
+    // Only a step that may push has work to lose to a failed connection.
+    const refused =
+      gitRefusal(stdout, stderr) ??
+      ("branches" in input.gitAccess ? gitFailure(stderr) : null);
+    if (refused !== null) throw new AppMethodRefusal("forbidden", refused);
+  }
   return runCommandResultSchema.parse({
     // Nothing but its time limit cancels a command an App waits for.
     ...(reply.output.status === "cancelled" && {
