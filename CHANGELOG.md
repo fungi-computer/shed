@@ -1,5 +1,15 @@
 # @fungi.computer/shed
 
+## 0.21.10
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/agar@0.59.2
+  - @fungi.computer/agar-browser@0.6.2
+  - @fungi.computer/braid@0.10.14
+  - @fungi.computer/computer-contract@0.7.15
+
 ## 0.21.9
 
 ### Patch Changes
