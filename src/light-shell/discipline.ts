@@ -3,6 +3,7 @@ import {
   prepareShellPrompt,
   type ShellRoute,
 } from "./shell-route.js";
+import { computerNotePrefix } from "@fungi.computer/agar/computer-contracts";
 import { maximumCommandCharacters } from "@fungi.computer/computer-contract";
 import stringWidth from "string-width";
 import stripAnsi from "strip-ansi";
@@ -241,7 +242,14 @@ export class LightDiscipline {
     this.#cwd = result.cwd;
     this.#env = result.env;
     this.#exitCode = result.exitCode;
-    const output = withoutScreenSwitches(result.stdout + result.stderr);
+    // Fungi's note starts its own line, also after output that ended without one.
+    const gap =
+      result.stderr.startsWith(computerNotePrefix) &&
+      result.stdout !== "" &&
+      !result.stdout.endsWith("\n")
+        ? "\n"
+        : "";
+    const output = withoutScreenSwitches(result.stdout + gap + result.stderr);
     const hint =
       result.exitCode === 127
         ? "light: command not found; use full to run it in the full shell."

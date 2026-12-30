@@ -383,6 +383,18 @@ export const HomeComputer = () => (
 export const WithNewComputer = () => <Workbench canCreate />;
 /** Nothing exposed yet: one quiet line and the way to expose a port. */
 export const NothingToPreview = () => <Workbench ports={false} />;
+/** A running Computer that reports a file it cannot save. */
+export const UnsavedFiles = () => (
+  <Workbench
+    runtime={{
+      state: "running",
+      unsavedFiles: {
+        paths: ["/workspace/field-notes/vite.config.ts"],
+        total: 1,
+      },
+    }}
+  />
+);
 export const Sleeping = () => (
   <Workbench
     runtime={{

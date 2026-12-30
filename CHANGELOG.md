@@ -1,5 +1,24 @@
 # @fungi.computer/shed
 
+## 0.21.17
+
+### Patch Changes
+
+- Changes since 0.21.16:
+
+  - fix(shed): say only what is true about a file that cannot be saved
+  - fix(shed): say when a file cannot be saved, before it is lost
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.6.8
+  - @fungi.computer/agar@0.61.1
+  - @fungi.computer/caps@0.30.3
+  - @fungi.computer/computer-contract@0.7.22
+  - @fungi.computer/braid@0.11.3
+
 ## 0.21.16
 
 ### Patch Changes

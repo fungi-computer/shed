@@ -304,6 +304,22 @@ export function reportCatchFailure(
 }
 
 /**
+ * Answer a press the Computer refused, such as Stop: its own toast every time.
+ * The shared notice says a standing state once and stays quiet under the
+ * terminal's card; a person who pressed again must still be told why nothing
+ * happened.
+ */
+export function reportRefusedPress(what: string, cause: unknown): void {
+  reportCaughtError(cause);
+  const state = computerState(cause);
+  let shown = failureMessage(what, cause);
+  if (state?.kind === "unreachable")
+    shown = `${what}: ${computerUnreachableMessage}`;
+  else if (state !== null) shown = `${what}: ${state.text}`;
+  toast.error(shown, { closeButton: true });
+}
+
+/**
  * One phrase naming why a failure happened, with no title and no final
  * period, for a surface that already shows what failed. Redacts like
  * {@link failureMessage}: only a decoded cause is worded.
