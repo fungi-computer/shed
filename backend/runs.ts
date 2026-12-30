@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { appComputerNamedRefusalSchema } from "@fungi.computer/agar/computer-contracts";
 import { Hex } from "effect/encoding";
 import type { HostActor } from "@fungi.computer/puffball/app-method-runtime";
 import { resolvedGitAccessSchema } from "@fungi.computer/braid/git-access";
@@ -20,6 +21,8 @@ import {
 } from "@fungi.computer/computer-contract";
 import type { ShedProcessRecord } from "./observation.js";
 import {
+  lightCommandRefusalSchema,
+  lightCommandResultSchema,
   runCommandInputSchema,
   runCommandResultSchema,
   shedComputerRefusalSchema,
@@ -75,12 +78,16 @@ const bindingNotGranted = z.object({
   code: z.literal("binding_not_granted"),
 });
 
-/** Only refusal-aware callers translate a host's typed binding denial. */
+/** Keep plain method contracts fixed; only the light shell asks for named causes. */
 export async function computerCall(
   call: () => Promise<WhistleJsonValue>,
+  { named = false }: Readonly<{ named?: boolean }> = {},
 ): Promise<WhistleJsonValue> {
   try {
-    return await call();
+    const reply = await call();
+    return !named && appComputerNamedRefusalSchema.safeParse(reply).success
+      ? { error: "unavailable" }
+      : reply;
   } catch (cause) {
     if (!bindingNotGranted.safeParse(cause).success) throw cause;
     return shedComputerRefusalSchema.parse({ error: "not_granted" });
@@ -228,28 +235,34 @@ function gitRefusal(stdout: string, stderr: string): string | null {
   return null;
 }
 
+export type ExecComputer = Readonly<{
+  exec(
+    input: Omit<ShedRunCommandInput, "gitAccess">,
+  ): Promise<WhistleJsonValue>;
+}>;
+export type CommandCaller = Readonly<{
+  kind: HostActor["kind"];
+  workflowStep: boolean;
+}>;
+
 /**
- * One bounded exec. A Workflow step's admitted `gitAccess` is identity only:
- * the trusted host supplies `$FUNGI_GIT_REMOTE` and its credentials after
- * native admission, so Shed sends and holds none.
+ * One execution body for both methods. A Workflow's gitAccess is identity
+ * only; credentials and native admission stay with the trusted host.
  */
-export async function runShedCommand(
+async function shedExec(
   input: ShedRunCommandInput,
-  computer: Readonly<{
-    exec(
-      input: Omit<ShedRunCommandInput, "gitAccess">,
-    ): Promise<WhistleJsonValue>;
-  }>,
-  caller: Readonly<{ kind: HostActor["kind"]; workflowStep: boolean }>,
-): Promise<ShedRunCommandResult> {
+  computer: ExecComputer,
+  caller: CommandCaller,
+  named: boolean,
+): Promise<z.output<typeof lightCommandResultSchema>> {
   const exec: Omit<ShedRunCommandInput, "gitAccess"> = {
     command: input.command,
     timeoutMs: input.timeoutMs,
   };
   if (input.cwd !== undefined) exec.cwd = input.cwd;
   const reply = z
-    .union([computerOperationResultSchema, shedComputerRefusalSchema])
-    .parse(await computerCall(() => computer.exec(exec)));
+    .union([computerOperationResultSchema, lightCommandRefusalSchema])
+    .parse(await computerCall(() => computer.exec(exec), { named }));
   if ("error" in reply)
     return reply.error === "timeout"
       ? { error: reply.error, message: longCommandMessage(caller.kind) }
@@ -278,7 +291,7 @@ export async function runShedCommand(
       ("branches" in input.gitAccess ? gitFailure(stderr) : null);
     if (refused !== null) throw new AppMethodRefusal("forbidden", refused);
   }
-  return runCommandResultSchema.parse({
+  return {
     // Nothing but its time limit cancels a command an App waits for.
     ...(reply.output.status === "cancelled" && {
       message:
@@ -295,7 +308,29 @@ export async function runShedCommand(
     stderrTruncated:
       truncated !== false &&
       truncated.some((stream) => stream.stream === "stderr"),
-  });
+  };
+}
+
+/** Agent and Workflow callers keep their pinned, plain refusal contract. */
+export async function runShedCommand(
+  input: ShedRunCommandInput,
+  computer: ExecComputer,
+  caller: CommandCaller,
+): Promise<ShedRunCommandResult> {
+  return runCommandResultSchema.parse(
+    await shedExec(input, computer, caller, false),
+  );
+}
+
+/** Same execution and output handling, with named refusals for the light shell. */
+export async function runShedLightCommand(
+  input: ShedRunCommandInput,
+  computer: ExecComputer,
+  caller: CommandCaller,
+): Promise<z.output<typeof lightCommandResultSchema>> {
+  return lightCommandResultSchema.parse(
+    await shedExec(input, computer, caller, true),
+  );
 }
 
 function claimKey(actor: HostActor, method: Mode, key: string) {

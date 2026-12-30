@@ -1,5 +1,18 @@
 # @fungi.computer/shed
 
+## 0.21.16
+
+### Patch Changes
+
+- Changes since 0.21.15:
+
+  - fix(shed): name light shell Computer refusals
+  - fix(readmes): name the starter Apps instead of counting seven
+
+- @fungi.computer/agar-browser@0.6.7
+  - @fungi.computer/computer-contract@0.7.21
+  - @fungi.computer/braid@0.11.2
+
 ## 0.21.15
 
 ### Patch Changes

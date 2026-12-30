@@ -15,6 +15,7 @@ import { Base64 } from "effect/encoding";
 import { computerPortInputSchema } from "@fungi.computer/computer-contract";
 import {
   runShedCommand,
+  runShedLightCommand,
   computerCall,
   shedRunCommandInputSchema,
   shedRunInputSchema,
@@ -24,6 +25,7 @@ import {
   type ShedRuns,
 } from "./runs.js";
 import {
+  lightCommandResultSchema,
   runCommandInputSchema,
   runCommandResultSchema,
   shedComputerRefusalSchema,
@@ -522,6 +524,29 @@ export const appBackend = defineAppBackend<ShedMethodContext>({
               context.runs?.ownedRecords(caller.computerId, caller.actor) ??
                 new Map(),
             );
+      },
+    }),
+    runLightCommand: defineAppMethod({
+      description:
+        "Run one light shell command, naming why the Computer refused it.",
+      hidden: true,
+      effect: "write",
+      label: "Run a command on your Computer",
+      requires: ["computer.execute"],
+      input: runCommandInputSchema,
+      output: lightCommandResultSchema,
+      handler: async (input, context, caller) => {
+        if (caller.computerId === null)
+          return refusal.parse({ error: "not_granted" });
+        const { exec } = context.env.COMPUTER;
+        return runShedLightCommand(
+          input,
+          { exec },
+          {
+            kind: caller.actor.kind,
+            workflowStep: false,
+          },
+        );
       },
     }),
     runCommand: defineAppMethod({

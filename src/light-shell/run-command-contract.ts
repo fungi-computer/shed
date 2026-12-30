@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { appComputerNamedRefusalSchema } from "@fungi.computer/agar/computer-contracts";
 import {
   appComputerExecutionBudget,
   computerExecutionRequestSchema,
@@ -37,6 +38,11 @@ export const shedComputerRefusalSchema = z.union([
   budgetRefusalSchema,
   timeoutRefusalSchema,
 ]);
+/** The light shell also understands the host's named dispatch refusals. */
+export const lightCommandRefusalSchema = z.union([
+  shedComputerRefusalSchema,
+  appComputerNamedRefusalSchema,
+]);
 
 const workspacePath = pathSchema.refine(
   (value) => !value.split("/").includes(".."),
@@ -45,8 +51,8 @@ const workspacePath = pathSchema.refine(
 
 /**
  * Wire contract for the Shed `runCommand` App method: one host-mediated
- * Computer exec, used today by the light shell prompt (routed-light
- * commands) through `app.methods`. The method's own replay identity and
+ * Computer exec, also used by the hidden light shell method through
+ * `app.methods`. The method's own replay identity and
  * backend selection stay host-owned, so the model/page input omits them.
  */
 export const runCommandInputSchema = computerExecutionRequestSchema(
@@ -89,9 +95,14 @@ export const runCommandResultSchema = z.union([
     error: z.literal("output_unavailable"),
   }),
 ]);
+/** Hidden UI method; the Workflow and Agent runCommand contract stays fixed. */
+export const lightCommandResultSchema = z.union([
+  runCommandResultSchema,
+  appComputerNamedRefusalSchema,
+]);
 
-/** A refusal `runCommand` returned instead of running the command. */
-export type RunCommandRefusal = Extract<
-  z.output<typeof runCommandResultSchema>,
+/** A refusal the light shell received instead of command output. */
+export type LightCommandRefusal = Extract<
+  z.output<typeof lightCommandResultSchema>,
   { error: string }
 >;
