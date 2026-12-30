@@ -3,7 +3,7 @@ import { appMethods } from "@fungi.computer/agar/backend";
 import { ComputerDeclined } from "../failure.js";
 import {
   runCommandInputSchema,
-  runCommandResultSchema,
+  lightCommandResultSchema,
 } from "./run-command-contract.js";
 import {
   appComputerExecutionBudget,
@@ -37,7 +37,7 @@ function lightScript(command: string): string {
 }
 
 /**
- * Run one light-routed command through the Shed App's own `runCommand`
+ * Run one light-routed command through the Shed App's hidden `runLightCommand`
  * method — the same host-mediated Computer exec path every other Shed
  * caller (processes, workflow git pass) already uses on both Hub and
  * standalone Oyster.
@@ -60,9 +60,9 @@ export async function runLightCommand(
   });
   const raw = await capabilities
     .require(appMethods)
-    .call("runCommand", JSON.stringify(request));
+    .call("runLightCommand", JSON.stringify(request));
   signal.throwIfAborted();
-  const result = runCommandResultSchema.parse(raw);
+  const result = lightCommandResultSchema.parse(raw);
   if ("error" in result && result.error === "output_unavailable")
     throw new AppError("The command produced no result", {
       code: "DISCONNECTED",

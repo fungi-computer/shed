@@ -5,12 +5,12 @@ import { typedFailureMessage } from "@fungi.computer/agar/errors";
 import { describeComputerRefusal } from "@fungi.computer/agar/computer";
 import { computerUnreachableMessage } from "@fungi.computer/agar/computer-contracts";
 import { startLeadIn } from "./sentence.js";
-import type { RunCommandRefusal } from "./light-shell/run-command-contract.js";
+import type { LightCommandRefusal } from "./light-shell/run-command-contract.js";
 
-/** A Computer refusal a Shed App method returned, carried to the one toast. */
+/** A Computer refusal carried to the surface that names it. */
 export class ComputerDeclined extends Error {
-  readonly refusal: RunCommandRefusal;
-  constructor(refusal: RunCommandRefusal) {
+  readonly refusal: LightCommandRefusal;
+  constructor(refusal: LightCommandRefusal) {
     super(describeComputerRefusal(refusal).message);
     this.name = "ComputerDeclined";
     this.refusal = refusal;
