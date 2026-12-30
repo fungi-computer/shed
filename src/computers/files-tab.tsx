@@ -9,6 +9,11 @@ import {
   readComputerFile,
   type ComputerListing,
 } from "@fungi.computer/agar/computer";
+import {
+  computerUnsavedCountSentence,
+  type ComputerUnsavedFiles,
+} from "@fungi.computer/agar/computer-contracts";
+import { Status } from "@fungi.computer/caps/components/status";
 import { maximumListEntries } from "@fungi.computer/computer-contract/limits";
 import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
 import { Button } from "@fungi.computer/caps/components/button";
@@ -64,8 +69,11 @@ export function FilesTab({
   computerId,
   onOpenInTerminal,
   active = true,
+  unsaved,
 }: {
   active?: boolean;
+  /** What the running Computer reports it cannot save. */
+  unsaved?: ComputerUnsavedFiles | undefined;
   onOpenInTerminal?: (directory: string) => void;
   app: Pick<AppRoot, "capabilities">;
   computerId: string;
@@ -120,9 +128,25 @@ export function FilesTab({
       <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-xl @3xl:grid-rows-1 @3xl:grid-cols-[280px_minmax(0,1fr)]">
         <div className="flex max-h-64 min-h-0 flex-col overflow-auto @3xl:max-h-none">
           <div className="flex h-8 shrink-0 items-center gap-sm px-xs">
-            <span className="min-w-0 flex-1 truncate font-mono text-xs text-(--stipe-fg-muted)">
-              {workspaceRoot}
-            </span>
+            {unsaved ? (
+              // In the path's own row, so the tree never moves.
+              <span role="status" className="min-w-0 flex-1">
+                <Status
+                  size="compact"
+                  tone="warning"
+                  className="flex min-w-0"
+                  label={
+                    <span className="line-clamp-2 min-w-0 text-xs leading-4 whitespace-normal">
+                      {computerUnsavedCountSentence(unsaved, "line")}
+                    </span>
+                  }
+                />
+              </span>
+            ) : (
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-(--stipe-fg-muted)">
+                {workspaceRoot}
+              </span>
+            )}
             <IconButton
               aria-label="Refresh files"
               title="Refresh files"
@@ -139,6 +163,7 @@ export function FilesTab({
             depth={0}
             open={open}
             selected={selected?.path ?? null}
+            unsaved={unsaved?.paths}
             onToggle={toggle}
             onSelect={(path, entry) => {
               setSelected({ path, entry });
@@ -167,6 +192,19 @@ export function FilesTab({
   );
 }
 
+/** What a tree row says about the files that can't be saved, if anything. */
+function unsavedMark(
+  unsaved: readonly string[] | undefined,
+  path: string,
+  directory: boolean,
+): string | null {
+  const own = directory ? `${path}/` : path;
+  if (unsaved?.includes(own)) return "Can't be saved right now";
+  return directory && unsaved?.some((left) => left.startsWith(own))
+    ? "Holds a file that can't be saved right now"
+    : null;
+}
+
 type FolderProps = {
   active: boolean;
   app: Pick<AppRoot, "capabilities">;
@@ -175,6 +213,8 @@ type FolderProps = {
   depth: number;
   open: ReadonlySet<string>;
   selected: string | null;
+  /** The first files that can't be saved, by path; a folder ends in "/". */
+  unsaved: readonly string[] | undefined;
   onToggle: (path: string) => void;
   onSelect: (path: string, entry: Entry) => void;
 };
@@ -267,6 +307,7 @@ function FolderRows({
   depth,
   open,
   selected,
+  unsaved,
   onToggle,
   onSelect,
   folder: { listing, entries: listed },
@@ -305,6 +346,7 @@ function FolderRows({
         const entryPath = join(path, entry.name);
         const directory = entry.type === "directory";
         const expanded = directory && open.has(entryPath);
+        const mark = unsavedMark(unsaved, entryPath, directory);
         return (
           <li key={entry.name}>
             <button
@@ -346,6 +388,15 @@ function FolderRows({
                 {entry.name}
                 {directory ? "/" : ""}
               </span>
+              {mark === null ? null : (
+                <Status
+                  size="compact"
+                  tone="warning"
+                  className="ml-auto shrink-0"
+                  title={mark}
+                  label={<span className="sr-only">{mark}</span>}
+                />
+              )}
             </button>
             {expanded ? (
               <FolderListing
@@ -356,6 +407,7 @@ function FolderRows({
                 depth={depth + 1}
                 open={open}
                 selected={selected}
+                unsaved={unsaved}
                 onToggle={onToggle}
                 onSelect={onSelect}
               />

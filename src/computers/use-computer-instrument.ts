@@ -21,6 +21,7 @@ import {
   clearComputerUnreachable,
   reportCatchFailure,
   reportCaughtError,
+  reportRefusedPress,
   startFailureReason,
 } from "../failure.js";
 import { useReportFailureOnce } from "../use-failure-once.js";
@@ -117,10 +118,9 @@ export function useComputerInstrument(app: QueryApp | null, visible: boolean) {
       // A member who may not Stop gets a plain reason, not the App-permission copy.
       if (cause instanceof AppError && cause.code === "CAPABILITY_DENIED")
         toast.error("You don't have permission to stop this Computer.", {
-          id: "computer-stop-denied",
           closeButton: true,
         });
-      else reportCatchFailure("Could not stop this Computer", cause);
+      else reportRefusedPress("Could not stop this Computer", cause);
     },
     onSettled: async () => {
       await Promise.all([

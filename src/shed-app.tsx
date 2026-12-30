@@ -23,7 +23,10 @@ import {
   type ComputerInstrumentSnapshot,
   type ComputerRuntimeState,
 } from "@fungi.computer/agar/computer";
-import { computerUnsavedFilesText } from "@fungi.computer/agar/computer-contracts";
+import {
+  computerUnsavedCountSentence,
+  computerUnsavedFilesText,
+} from "@fungi.computer/agar/computer-contracts";
 import { Option, Schema } from "effect";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { useQueryClient } from "@tanstack/react-query";
@@ -526,13 +529,16 @@ function terminalRuntime(
   }
 }
 
-/** Stop takes one press here, so what it would lose is said beforehand. */
+/**
+ * Says which files, the moment the Computer first reports them. The footer's
+ * line stays after it, with the same words and no names.
+ */
 function useUnsavedFilesNotice(runtime: ComputerRuntimeState | null): void {
   const files = runtime?.state === "running" ? runtime.unsavedFiles : undefined;
   const notice =
     files === undefined
       ? null
-      : `${files.total === 1 ? "A file" : `${String(files.total)} files`} can't be saved and will be lost when this Computer ${files.failed === undefined ? "stops" : "ends"}: ${computerUnsavedFilesText(files)}.${files.failed === undefined ? "" : " Its disk may be full: delete files you don't need."}`;
+      : `${computerUnsavedCountSentence(files)}. Which files: ${computerUnsavedFilesText(files)}.${files.failed === undefined ? "" : " Its disk may be full: delete files you don't need."}`;
   useEffect(() => {
     if (notice !== null)
       toast.warning(notice, { id: `unsaved-files:${notice}` });
@@ -1026,6 +1032,11 @@ export function ShedWorkspaceView({
                       app={app}
                       computerId={computerId}
                       onOpenInTerminal={openDirectory}
+                      unsaved={
+                        runtime?.state === "running"
+                          ? runtime.unsavedFiles
+                          : undefined
+                      }
                     />
                   ),
                 },

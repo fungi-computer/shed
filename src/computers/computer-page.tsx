@@ -8,6 +8,7 @@ import {
 import { useHostNavigation, useWindowStatus } from "@fungi.computer/agar/react";
 import { terminalCommand } from "../commands.js";
 import type { ComputerRuntimeState } from "@fungi.computer/agar/computer";
+import { computerUnsavedCountSentence } from "@fungi.computer/agar/computer-contracts";
 import type { SigilName } from "@fungi.computer/sigils/names";
 import { ResizeHandle } from "@fungi.computer/caps/components/resize-handle";
 import { toast } from "@fungi.computer/caps/components/toaster";
@@ -78,6 +79,8 @@ export type ComputerPageProps = {
 // Layout follows the window, not the desktop viewport. On narrow windows
 // the terminal is a view; wide windows retain the resizable terminal drawer.
 const NARROW_WIDTH = 672;
+/** Under this, the footer's unsaved-files readout keeps to its count. */
+const UNSAVED_LINE_WIDTH = 1000;
 const MIN_PANE = 120;
 const icons = new Map<string, SigilName>([
   ["preview", "browser"],
@@ -283,6 +286,20 @@ export function ComputerPage({
     },
   });
   const readouts: AppStatusItem[] = [];
+  // A toast goes away; these files are still lost when the Computer sleeps.
+  const unsaved =
+    runtime?.state === "running" ? runtime.unsavedFiles : undefined;
+  if (unsaved)
+    readouts.push({
+      id: "unsaved-files",
+      kind: "text",
+      tone: "warning",
+      // The bar cuts other readouts, never this one, so it shortens itself.
+      text: computerUnsavedCountSentence(
+        unsaved,
+        width !== null && width < UNSAVED_LINE_WIDTH ? "short" : "line",
+      ),
+    });
   if (openCost)
     readouts.push(
       {
