@@ -1,5 +1,22 @@
 # @fungi.computer/shed
 
+## 0.21.23
+
+### Patch Changes
+
+- Changes since 0.21.22:
+
+  - perf(shed): isolate unchanged owner SQL statements
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.7.0
+  - @fungi.computer/agar@0.64.0
+  - @fungi.computer/caps@0.31.0
+  - @fungi.computer/braid@0.11.8
+  - @fungi.computer/computer-contract@0.8.1
+
 ## 0.21.22
 
 ### Patch Changes

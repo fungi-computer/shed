@@ -27,6 +27,7 @@ import {
   runCommandResultSchema,
   shedComputerRefusalSchema,
 } from "../src/light-shell/run-command-contract.js";
+import { runsSchema } from "./runs-schema.js";
 
 const processInputSchema = processStartInputSchema.omit({
   requestId: true,
@@ -355,10 +356,8 @@ export function createShedRuns(sql: ShedSql) {
   // Unscoped records are not current claims; do not read or import the old ledger.
   // The superseded claim table held credential-lease columns. Preview data is
   // disposable, so it is dropped, never read, copied or migrated.
-  sql.exec("DROP TABLE IF EXISTS shed_process_claims");
-  sql.exec(
-    "CREATE TABLE IF NOT EXISTS shed_native_process_claims (requestKey TEXT PRIMARY KEY, computerId TEXT NOT NULL, command TEXT NOT NULL, cwd TEXT, processId TEXT, phase TEXT NOT NULL, startedAt INTEGER, exitCode INTEGER, logPath TEXT NOT NULL, gitAccess TEXT, port INTEGER, parentId TEXT, stoppedAt INTEGER)",
-  );
+  sql.exec(runsSchema.dropIF);
+  sql.exec(runsSchema.createShedNativeProcessClaims);
   // Rows written before ports and restarts were recorded keep their data: the
   // columns are added in place, never reset, and stay null on those rows.
   const columns = new Set(
@@ -369,28 +368,19 @@ export function createShedRuns(sql: ShedSql) {
       )
       .map((column) => column.name),
   );
-  if (!columns.has("port"))
-    sql.exec("ALTER TABLE shed_native_process_claims ADD COLUMN port INTEGER");
+  if (!columns.has("port")) sql.exec(runsSchema.alterShedNativeProcessClaims);
   if (!columns.has("parentId"))
-    sql.exec("ALTER TABLE shed_native_process_claims ADD COLUMN parentId TEXT");
+    sql.exec(runsSchema.alterShedNativeProcessClaims2);
   if (!columns.has("stoppedAt"))
-    sql.exec(
-      "ALTER TABLE shed_native_process_claims ADD COLUMN stoppedAt INTEGER",
-    );
-  sql.exec(
-    "CREATE TABLE IF NOT EXISTS shed_retired_claim_keys (requestKey TEXT PRIMARY KEY)",
-  );
+    sql.exec(runsSchema.alterShedNativeProcessClaims3);
+  sql.exec(runsSchema.createShedRetiredClaimKeys);
   sql.exec(
     "DELETE FROM shed_native_process_claims WHERE requestKey IN (SELECT requestKey FROM shed_retired_claim_keys)",
   );
   // SQLite appends rowid to each index, breaking claim ties and ordering
   // retired keys across Computers for the same actor and method.
-  sql.exec(
-    "CREATE INDEX IF NOT EXISTS shed_claim_scope ON shed_native_process_claims (computerId, json_extract(requestKey,'$[0]'), json_extract(requestKey,'$[1]'), startedAt, processId)",
-  );
-  sql.exec(
-    "CREATE INDEX IF NOT EXISTS shed_retired_scope ON shed_retired_claim_keys (json_extract(requestKey,'$[0]'), json_extract(requestKey,'$[1]'))",
-  );
+  sql.exec(runsSchema.createShedClaimScope);
+  sql.exec(runsSchema.createShedRetiredScope);
   const starting = new Map<string, number | null>();
   function retired(requestKey: string) {
     return (
