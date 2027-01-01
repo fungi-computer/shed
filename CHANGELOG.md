@@ -1,5 +1,12 @@
 # @fungi.computer/shed
 
+## 0.21.31
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/computer-contract@0.9.0
+
 ## 0.21.30
 
 ### Patch Changes
